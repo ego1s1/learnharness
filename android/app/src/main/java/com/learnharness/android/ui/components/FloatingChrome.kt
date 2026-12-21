@@ -106,7 +106,7 @@ fun FloatingChrome(
                 // pill, the plus button, or anything else on screen.
                 Row(
                     modifier = Modifier
-                        .width(272.dp)
+                        .width(196.dp)
                         .clip(pill)
                         .background(palette.background)
                         .border(1.dp, palette.border, pill)
@@ -190,28 +190,18 @@ private fun NavDestination(
     val shape = RoundedCornerShape(percent = 50)
     LhPressable(
         onClick = onClick,
-        modifier = modifier.clip(shape),
+        modifier = modifier
+            .clip(shape)
+            .semantics { contentDescription = label },
         shape = shape,
         restColor = if (selected) palette.accent else Color.Transparent,
         pressedColor = palette.accent,
     ) {
-        Row(
-            modifier = Modifier.height(48.dp).padding(horizontal = LhSpacing.x2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
+        Box(
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            contentAlignment = Alignment.Center,
         ) {
             icon(if (selected) palette.foreground else palette.mutedForeground)
-            AnimatedVisibility(
-                visible = selected,
-                enter = expandHorizontally(spring()) + fadeIn(spring()),
-                exit = shrinkHorizontally(spring()) + fadeOut(spring()),
-            ) {
-                LhText(
-                    text = label,
-                    style = uiStyle(LhType.base, palette.foreground, FontWeight.SemiBold),
-                    maxLines = 1,
-                )
-            }
         }
     }
 }

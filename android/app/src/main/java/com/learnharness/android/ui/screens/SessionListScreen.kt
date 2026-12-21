@@ -18,11 +18,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
@@ -71,6 +74,7 @@ fun SessionListScreen(
     searchFocusSignal: Int = 0,
 ) {
     val palette = lhPalette()
+    val focusManager = LocalFocusManager.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -145,7 +149,7 @@ fun SessionListScreen(
                                 item = item,
                                 active = item.id == state.activeSessionId,
                                 nowMillis = nowMillis,
-                                onClick = { onOpenSession(item.id) },
+                                onClick = { focusManager.clearFocus(); onOpenSession(item.id) },
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -157,7 +161,7 @@ fun SessionListScreen(
                                 item = item,
                                 active = item.id == state.activeSessionId,
                                 nowMillis = nowMillis,
-                                onClick = { onOpenSession(item.id) },
+                                onClick = { focusManager.clearFocus(); onOpenSession(item.id) },
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -206,8 +210,17 @@ private fun SearchField(
     val palette = lhPalette()
     val shape = RoundedCornerShape(percent = 50)
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    // Only a signal increment while this screen is composed may focus the
+    // field. Initialising handled to the current signal stops a fresh entry
+    // to Home (back from chat or settings) from refocusing search.
+    var handledSignal by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(focusSignal)
+    }
     androidx.compose.runtime.LaunchedEffect(focusSignal) {
-        if (focusSignal > 0) runCatching { focusRequester.requestFocus() }
+        if (focusSignal > handledSignal) {
+            handledSignal = focusSignal
+            runCatching { focusRequester.requestFocus() }
+        }
     }
     Row(
         modifier = modifier
@@ -242,7 +255,7 @@ private fun SearchField(
                 }
             },
         )
-        if (value.isNotEmpty()) {
+        if (value.isNotBlank()) {
             LhPressable(
                 onClick = { onValueChange("") },
                 modifier = Modifier.clip(RoundedCornerShape(percent = 50)),
