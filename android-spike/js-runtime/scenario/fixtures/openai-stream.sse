@@ -1,0 +1,15 @@
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1766300000,"model":"fixture-model","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1766300000,"model":"fixture-model","choices":[{"index":0,"delta":{"content":"The chain rule: "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1766300000,"model":"fixture-model","choices":[{"index":0,"delta":{"content":"d/dx f(g(x)) = f'(g(x)) * g'(x). "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1766300000,"model":"fixture-model","choices":[{"index":0,"delta":{"content":"Example: d/dx (2x + 1)^3 = 3(2x + 1)^2 * 2."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1766300000,"model":"fixture-model","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_fixture_1","type":"function","function":{"name":"list_sessions","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1766300000,"model":"fixture-model","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1766300000,"model":"fixture-model","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: [DONE]

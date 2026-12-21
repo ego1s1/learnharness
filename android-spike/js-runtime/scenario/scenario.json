@@ -1,0 +1,34 @@
+{
+  "$comment": "Fixed PR-0 scenario for the JS-runtime slice. Specification only; no runner exists in this slice.",
+  "id": "pr0-fixed-scenario",
+  "version": 1,
+  "scope": "api-backed providers only",
+  "userMessage": "Explain the chain rule with one example.",
+  "provider": {
+    "kind": "recorded-fixture",
+    "wireFormat": "openai-chat-completions-sse",
+    "fixture": "fixtures/openai-stream.sse",
+    "note": "Synthetic but shape-accurate. Not captured from a real provider."
+  },
+  "toolCall": {
+    "name": "list_sessions",
+    "arguments": {},
+    "source": "src/agent/tools/graph.ts:47",
+    "fixtureResult": { "sessions": [] }
+  },
+  "persistence": {
+    "recordType": "ChatRecord",
+    "version": 2,
+    "source": "src/core/contracts/chat.ts:24-57",
+    "assertions": [
+      "id is a non-empty string",
+      "title is a non-empty string",
+      "createdAt and updatedAt are ISO timestamps",
+      "messages contains the user message and the assistant reply",
+      "turns contains one TurnUsage entry",
+      "version equals 2"
+    ]
+  },
+  "checkpoints": ["C1", "C2", "C3", "C4", "C5", "C6"],
+  "outOfScope": ["real network (optional live variant)", "OAuth", "CLI providers", "plugins", "images", "dictation", "rendering"]
+}
