@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin host</title>
+<style>
+  /* The app's dark tokens (app/globals.css), so plugin content reads as the
+     same app. Plugin styles are not staged in this slice. */
+  :root {
+    color-scheme: dark;
+    --lh-background: #141414;
+    --lh-foreground: #e6e6e6;
+    --lh-muted: #1c1c1c;
+    --lh-muted-foreground: #8d8d8d;
+    --lh-accent: #2a2a2a;
+    --lh-border: #434343;
+    --lh-error: #ef4444;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--lh-background);
+    color: var(--lh-foreground);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  #mount { position: absolute; inset: 0; overflow: auto; padding: 16px; box-sizing: border-box; }
+  #diagnostics {
+    position: absolute; right: 12px; bottom: 12px; left: 12px; max-height: 60%;
+    margin: 0; padding: 12px; overflow: auto;
+    border: 1px solid var(--lh-error); border-radius: 8px;
+    background: var(--lh-muted); color: var(--lh-error);
+    font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #diagnostics[hidden] { display: none; }
+  .lh-host-button {
+    margin: 4px 0; padding: 8px 12px;
+    border: 1px solid var(--lh-border); border-radius: 8px;
+    background: var(--lh-muted); color: var(--lh-foreground);
+    font: inherit;
+  }
+  .lh-host-button:disabled { opacity: .5; }
+  .lh-host-markdown { white-space: pre-wrap; }
+  .lh-host-dialog {
+    position: absolute; inset: 16px; padding: 16px; overflow: auto;
+    border: 1px solid var(--lh-border); border-radius: 12px;
+    background: var(--lh-muted);
+  }
+</style>
+</head>
+<body>
+<main id="mount" aria-label="Plugin surface"></main>
+<pre id="diagnostics" role="alert" hidden></pre>
+<script type="module">
+// The Android host loads this page from file:///android_asset/plugins/harness.html
+// with ?plugin=<id>, so ./<id>/main.js is the staged plugin package. There is no
+// native bridge in this slice: the shim below is the whole host API, and every
+// error it cannot hide is printed in #diagnostics.
+const diagnostics = document.getElementById("diagnostics");
+const mountPoint = document.getElementById("mount");
+
+function report(error) {
+  const text = error instanceof Error ? (error.stack || `${error.name}: ${error.message}`) : String(error);
+  diagnostics.hidden = false;
+  diagnostics.textContent += (diagnostics.textContent ? "\n\n" : "") + text;
+}
+window.addEventListener("error", event => report(event.error ?? event.message));
+window.addEventListener("unhandledrejection", event => report(event.reason));
+
+const params = new URLSearchParams(location.search);
+const pluginId = (params.get("plugin") || "session-notes").trim();
+
+// manifest.json is staged beside main.js for package identity, but this page
+// does not fetch it: a file:// fetch is blocked, and the host already knows id.
+// A plugin id is a package folder name, never a path.
+if (!/^[a-z0-9][a-z0-9-]*$/.test(pluginId)) report(new Error(`Invalid plugin id ${JSON.stringify(pluginId)}; expected [a-z0-9-].`));
+else await start(pluginId);
+
+async function start(pluginId) {
+  const lifetime = new AbortController();
+  const cleanups = [];
+  let registeredMount;
+
+  // One scoped host widget: clears on its own signal, ignores later updates.
+  function scoped(element, options, update) {
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      options?.signal?.removeEventListener("abort", dispose);
+      element.remove();
+    };
+    if (options?.signal?.aborted) dispose();
+    else options?.signal?.addEventListener("abort", dispose, { once: true });
+    return { update(next) { if (!disposed) update(next); }, dispose };
+  }
+
+  const context = {
+    manifest: { apiVersion: 1, id: pluginId, name: pluginId, version: "0.0.0", main: "main.js" },
+    signal: lifetime.signal,
+    cleanup(dispose) { cleanups.push(dispose); },
+    registerView() { return () => {}; },
+    registerSidePanel(panel) {
+      if (registeredMount) throw new Error(`${pluginId} registered more than one side panel; the harness mounts the first.`);
+      registeredMount = panel.mount;
+      return { open() {}, dispose() {} };
+    },
+    registerPageWindow() { return { open() { return { dispose() {} }; }, close() {}, dispose() {} }; },
+    registerAction() { return () => {}; },
+    placeAction() { return () => {}; },
+    registerTopBarItem() { return () => {}; },
+    refreshActions() {},
+    registerSelectionAction() { return () => {}; },
+    registerTranscriptEntryAction() { return { dispose() {} }; },
+    registerSubmissionInterceptor() { return () => {}; },
+    refreshSubmissions() {},
+    registerSettings() { return () => {}; },
+    registerCodeBlock() { return () => {}; },
+    registerToolRenderer() { return () => {}; },
+    registerQuestionRenderer() { return () => {}; },
+    registerProblemRenderer() { return () => {}; },
+    // No backend in this slice: a read is an honest empty note, a write fails
+    // loudly instead of pretending to persist.
+    async call(operation) {
+      if (operation === "read-note") return { text: "", revision: null };
+      throw new Error("Backend execution is not available on Android yet.");
+    },
+    documents: { async toMarkdown() { throw new Error("Document conversion is not available in this slice."); } },
+    onNotification() { return () => {}; },
+    onAppEvent() { return () => {}; },
+    onResync() { return () => {}; },
+    app: { pathname: () => location.pathname, openSession() {}, openHome() {}, openView() {}, openSettings() {} },
+    ui: {
+      mountButton(container, props, options) {
+        const element = document.createElement("button");
+        element.type = "button";
+        element.className = "lh-host-button";
+        let current = { ...props };
+        const paint = () => {
+          element.textContent = current.label;
+          element.disabled = Boolean(current.disabled);
+          element.onclick = () => { Promise.resolve(current.onClick()).catch(report); };
+        };
+        paint();
+        container.append(element);
+        return scoped(element, options, next => { current = { ...current, ...next }; paint(); });
+      },
+      mountMarkdown(container, props, options) {
+        // Plain text, not a Markdown renderer: this slice does not fake host fidelity.
+        const element = document.createElement("div");
+        element.className = "lh-host-markdown";
+        element.textContent = props.text;
+        container.append(element);
+        return scoped(element, options, next => { element.textContent = next.text; });
+      },
+      openDialog(props, options) {
+        const element = document.createElement("div");
+        element.className = "lh-host-dialog";
+        element.setAttribute("role", "dialog");
+        element.setAttribute("aria-label", props.title);
+        const body = document.createElement("div");
+        element.append(body);
+        document.body.append(element);
+        const child = new AbortController();
+        let release;
+        Promise.resolve(props.content(body, child.signal)).then(cleanup => { release = cleanup; }).catch(report);
+        const handle = scoped(element, options, next => { element.setAttribute("aria-label", next.title ?? props.title); });
+        const dispose = handle.dispose;
+        handle.dispose = () => { child.abort(); if (typeof release === "function") release(); dispose(); };
+        return handle;
+      },
+    },
+  };
+
+  window.addEventListener("pagehide", () => {
+    lifetime.abort();
+    for (const dispose of cleanups.reverse()) {
+      try { dispose(); } catch (error) { report(error); }
+    }
+  }, { once: true });
+
+  try {
+    const url = `./${pluginId}/main.js`;
+    const module = await import(url);
+    if (typeof module.activate !== "function") throw new Error(`${url} does not export activate(context).`);
+    await module.activate(context);
+    if (!registeredMount) throw new Error(`${pluginId} registered no side-panel mount to host.`);
+    const mounted = await registeredMount(mountPoint, {
+      surface: "session",
+      sessionId: "webview-preview",
+      signal: lifetime.signal,
+      surfaceTarget: {},
+    });
+    if (typeof mounted === "function") cleanups.push(mounted);
+  } catch (error) {
+    report(error);
+  }
+}
+</script>
+</body>
+</html>
