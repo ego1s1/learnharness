@@ -56,10 +56,10 @@ object LhRadius {
 
 /** The desktop type ladder in sp (`--text-*` in app/globals.css). */
 object LhType {
-    val xs = 11.sp
-    val xsLine = 15.4.sp
-    val sm = 12.5.sp
-    val smLine = 17.5.sp
+    val xs = 12.sp
+    val xsLine = 16.8.sp
+    val sm = 13.sp
+    val smLine = 18.2.sp
     val base = 14.sp
     val baseLine = 20.3.sp
     val lg = 16.sp
@@ -85,15 +85,15 @@ object LhDimens {
     /** Top bar: `h-15` = 60px, the sidebar wordmark band's height. */
     val topBar = 60.dp
 
-    /** Icon buttons: `size-9` in chrome, `size-10` in the composer. */
-    val chromeButton = 36.dp
-    val composerButton = 40.dp
+    /** Touch targets are 48dp minimum on the phone, whatever desktop did. */
+    val chromeButton = 48.dp
+    val composerButton = 48.dp
 
-    /** The composer input's `min-h-10`. */
-    val composerInputMin = 40.dp
+    /** The composer input's `min-h-10`, raised to a thumbable 48dp. */
+    val composerInputMin = 48.dp
 
-    /** Session row: two text lines plus `py-2`. */
-    val sessionRowMin = 48.dp
+    /** Session row: two text lines plus padding, comfortable to tap. */
+    val sessionRowMin = 64.dp
 
     /** One transcript line: 16sp * 1.5. */
     val transcriptLine = 24.dp
@@ -151,7 +151,7 @@ fun lhPalette(): LhPalette {
 fun proseStyle(color: Color, weight: FontWeight = FontWeight.Normal): TextStyle {
     val typography = LearnharnessTheme.typography
     return TextStyle(
-        fontFamily = typography.fontFamily,
+        fontFamily = typography.proseFontFamily,
         fontSize = typography.proseSize,
         lineHeight = typography.proseLineHeight,
         fontWeight = weight,
@@ -159,12 +159,12 @@ fun proseStyle(color: Color, weight: FontWeight = FontWeight.Normal): TextStyle 
     )
 }
 
-/** A heading: the theme's 900 heading weight at [size]. */
+/** A heading: sans at the theme heading weight, unless SERIF_EVERYWHERE. */
 @Composable
 fun headingStyle(size: TextUnit, color: Color): TextStyle {
     val typography = LearnharnessTheme.typography
     return TextStyle(
-        fontFamily = typography.fontFamily,
+        fontFamily = typography.uiFontFamily,
         fontSize = size,
         lineHeight = when (size) {
             LhType.xxxl -> LhType.xxxlLine
@@ -178,7 +178,7 @@ fun headingStyle(size: TextUnit, color: Color): TextStyle {
     )
 }
 
-/** UI chrome (labels, meta): the same bundled family at [size]. */
+/** UI chrome (labels, meta, titles): system sans at [size] by default. */
 @Composable
 fun uiStyle(
     size: TextUnit,
@@ -196,7 +196,7 @@ fun uiStyle(
 ): TextStyle {
     val typography = LearnharnessTheme.typography
     return TextStyle(
-        fontFamily = typography.fontFamily,
+        fontFamily = typography.uiFontFamily,
         fontSize = size,
         lineHeight = lineHeight,
         fontWeight = weight,

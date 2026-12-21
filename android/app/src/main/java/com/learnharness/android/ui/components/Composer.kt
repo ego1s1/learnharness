@@ -29,7 +29,6 @@ import com.learnharness.android.ui.design.LhRadius
 import com.learnharness.android.ui.design.LhSpacing
 import com.learnharness.android.ui.design.LhType
 import com.learnharness.android.ui.design.lhPalette
-import com.learnharness.android.ui.design.proseStyle
 import com.learnharness.android.ui.design.uiStyle
 import com.learnharness.android.ui.model.ComposerAction
 import com.learnharness.android.ui.model.ComposerAttachment
@@ -123,7 +122,7 @@ private fun ComposerInput(
         onValueChange = onValueChange,
         modifier = modifier.heightIn(min = LhDimens.composerInputMin),
         enabled = !state.starting,
-        textStyle = proseStyle(palette.foreground),
+        textStyle = uiStyle(LhType.lg, palette.foreground),
         cursorBrush = SolidColor(palette.foreground),
         maxLines = 6,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -138,7 +137,7 @@ private fun ComposerInput(
                 if (state.value.isEmpty()) {
                     LhText(
                         text = state.placeholder,
-                        style = proseStyle(palette.mutedForeground),
+                        style = uiStyle(LhType.lg, palette.mutedForeground),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

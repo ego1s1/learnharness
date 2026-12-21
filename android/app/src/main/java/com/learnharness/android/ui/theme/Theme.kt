@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -34,14 +35,54 @@ data class LearnharnessColors(
     val lhWarning: Color = Color(0xFFF59E0B),
 )
 
+/**
+ * Which family carries tutor prose, and whether chrome follows it.
+ *
+ * NEWSREADER is the default. UI chrome uses the system sans and only tutor
+ * prose uses Newsreader. SANS drops the serif everywhere. SYSTEM_SERIF uses
+ * the platform serif for prose. SERIF_EVERYWHERE is the old desktop look for
+ * anyone who wants it back.
+ */
+enum class FontPreference(val label: String, val detail: String) {
+    NEWSREADER("Newsreader prose", "Sans interface, serif tutor text"),
+    SANS("Sans everywhere", "No serif anywhere"),
+    SYSTEM_SERIF("System serif prose", "Platform serif for tutor text"),
+    SERIF_EVERYWHERE("Serif everywhere", "The old desktop look"),
+}
+
+/** Bundled Newsreader cuts (OFL, see res/font/newsreader_license.txt). */
+val NewsreaderFontFamily = FontFamily(
+    Font(R.font.newsreader_regular, FontWeight.Normal),
+    Font(R.font.newsreader_medium, FontWeight.Medium),
+    Font(R.font.newsreader_semibold, FontWeight.SemiBold),
+    Font(R.font.newsreader_bold, FontWeight.Bold),
+    Font(R.font.newsreader_italic, FontWeight.Normal, FontStyle.Italic),
+)
+
 @Immutable
 data class LearnharnessTypography(
-    // The desktop bundles only the CMU Serif bold cut (public/fonts/cmunbx.ttf).
-    val fontFamily: FontFamily = FontFamily(Font(R.font.lh_cmu, FontWeight.Bold)),
+    val fontPreference: FontPreference = FontPreference.NEWSREADER,
     val proseSize: TextUnit = 16.sp,
     val proseLineHeight: TextUnit = 24.sp,
-    val headingWeight: FontWeight = FontWeight.Black,
-)
+    val headingWeight: FontWeight = FontWeight.Bold,
+) {
+    /** Legacy alias. Chrome reads [uiFontFamily] through uiStyle now. */
+    val fontFamily: FontFamily get() = uiFontFamily
+
+    val uiFontFamily: FontFamily
+        get() = if (fontPreference == FontPreference.SERIF_EVERYWHERE) {
+            NewsreaderFontFamily
+        } else {
+            FontFamily.SansSerif
+        }
+
+    val proseFontFamily: FontFamily
+        get() = when (fontPreference) {
+            FontPreference.SANS -> FontFamily.SansSerif
+            FontPreference.SYSTEM_SERIF -> FontFamily.Serif
+            FontPreference.NEWSREADER, FontPreference.SERIF_EVERYWHERE -> NewsreaderFontFamily
+        }
+}
 
 val LocalLearnharnessColors = staticCompositionLocalOf { LearnharnessColors() }
 val LocalLearnharnessTypography = staticCompositionLocalOf { LearnharnessTypography() }
