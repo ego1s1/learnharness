@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.learnharness.android.ui.components.FloatingChrome
 import com.learnharness.android.ui.screens.ChatScreen
@@ -49,6 +50,9 @@ import dev.learnharness.android.session.ModelPickerState
 import dev.learnharness.android.session.SessionController
 import dev.learnharness.android.session.answerPendingQuestion
 import dev.learnharness.android.session.catalogSource
+import dev.learnharness.android.session.folderListState
+import dev.learnharness.android.session.requestNextProblem
+import dev.learnharness.android.persistence.RoomSettingsStore
 import learnharness.contracts.ChatKind
 import learnharness.providers.openai.OkHttpTransport
 import okhttp3.OkHttpClient
@@ -87,6 +91,12 @@ class MainActivity : ComponentActivity() {
                 val db = remember { LearnharnessDatabase.open(this@MainActivity) }
                 val chatStore = remember(db) { RoomChatStore(db) }
                 val authStore = remember(db) { KeystoreAuthStore(db) }
+                val activityScope = rememberCoroutineScope()
+                val folderHolder = remember(db) {
+                    RoomSettingsStore(db).folderListState(activityScope)
+                }
+                LaunchedEffect(folderHolder) { folderHolder.load() }
+                val folderState by folderHolder.state.collectAsState()
                 val controller = remember {
                     SessionController(
                         chatStore = chatStore,
@@ -166,6 +176,8 @@ class MainActivity : ComponentActivity() {
                             onKindFilterChange = { controller.setKindFilter(it) },
                             onOpenSettings = { screen = Screen.SETTINGS },
                             searchFocusSignal = searchSignal,
+                            folderState = folderState,
+                            onToggleFolder = { folderHolder.toggleCollapsed(it) },
                         )
                         Screen.CHAT -> ChatScreen(
                             state = chat,
@@ -176,6 +188,8 @@ class MainActivity : ComponentActivity() {
                             onStop = { controller.stop() },
                             onOpenModelPicker = { screen = Screen.PICKER },
                             onAnswerQuestion = { controller.answerPendingQuestion(it) },
+                            onSubmitThinking = { controller.send(it) },
+                            onNextProblem = { controller.requestNextProblem() },
                             onAttach = {},
                             onRemoveAttachment = {},
                         )

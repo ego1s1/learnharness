@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -28,7 +29,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.learnharness.android.ui.components.ChevronGlyph
 import com.learnharness.android.ui.components.LhPressable
 import com.learnharness.android.ui.components.LhText
 import com.learnharness.android.ui.components.LhTopBar
@@ -42,7 +45,11 @@ import com.learnharness.android.ui.design.LhType
 import com.learnharness.android.ui.design.lhPalette
 import com.learnharness.android.ui.design.uiStyle
 import com.learnharness.android.ui.model.SessionKindFilter
+import com.learnharness.android.ui.model.SessionListItem
 import com.learnharness.android.ui.model.SessionListState
+import dev.learnharness.android.session.FolderState
+import dev.learnharness.android.session.SessionSection
+import dev.learnharness.android.session.groupSessionsByFolder
 
 /**
  * The session list, the phone's home. It parallels the desktop sidebar's
@@ -55,9 +62,11 @@ import com.learnharness.android.ui.model.SessionListState
  * - the rows (spinner while working, title, state-aware meta, practice mark),
  * - the bottom-pinned Settings entry.
  *
- * The phone drops the desktop's close toggle, folder tree, hover fill,
- * right-click menu, activity dock, and keyboard walk; a tap opens a session.
- * State is a plain snapshot; every user move is a callback.
+ * The phone drops the desktop's close toggle, hover fill, right-click menu,
+ * activity dock, and keyboard walk; a tap opens a session. Folders render as
+ * collapsible sections (name, count, tap to toggle) once [folderState] has any;
+ * without folders the rows keep the plain Today / Earlier grouping. State is a
+ * plain snapshot; every user move is a callback.
  */
 @Composable
 fun SessionListScreen(
@@ -72,6 +81,10 @@ fun SessionListScreen(
     nowMillis: Long = System.currentTimeMillis(),
     /** Increment to focus the search field from the floating navbar. */
     searchFocusSignal: Int = 0,
+    /** The folder tree over the rows; empty keeps the recency grouping. */
+    folderState: FolderState = FolderState(),
+    /** A folder header was tapped: collapse or expand it. */
+    onToggleFolder: (String) -> Unit = {},
 ) {
     val palette = lhPalette()
     val focusManager = LocalFocusManager.current
@@ -133,6 +146,14 @@ fun SessionListScreen(
                         style = uiStyle(LhType.xs, palette.mutedForeground),
                     )
                 }
+                folderState.folders.isNotEmpty() -> folderSections(
+                    rows = rows,
+                    folderState = folderState,
+                    activeSessionId = state.activeSessionId,
+                    nowMillis = nowMillis,
+                    onOpenSession = { id -> focusManager.clearFocus(); onOpenSession(id) },
+                    onToggleFolder = onToggleFolder,
+                )
                 else -> {
                     val zone = java.time.ZoneId.systemDefault()
                     val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
@@ -173,6 +194,109 @@ fun SessionListScreen(
         // Creation lives in the floating chrome's plus button now. This
         // spacer keeps the last row clear of it.
         Spacer(Modifier.height(92.dp))
+    }
+}
+
+/**
+ * Folder sections over the visible rows: each folder's header (name and row
+ * count) then its rows, or only the header while collapsed; the unfiled rows
+ * come last under a plain "Sessions" header.
+ */
+private fun LazyListScope.folderSections(
+    rows: List<SessionListItem>,
+    folderState: FolderState,
+    activeSessionId: String?,
+    nowMillis: Long,
+    onOpenSession: (String) -> Unit,
+    onToggleFolder: (String) -> Unit,
+) {
+    for (section in groupSessionsByFolder(rows, folderState)) {
+        when (section) {
+            is SessionSection.Folder -> {
+                val folder = section.folder
+                item("folder-${folder.id}") {
+                    FolderHeader(
+                        name = folder.name,
+                        // Counted from the rows, not the section: a collapsed
+                        // section draws no rows but still shows its total.
+                        count = rows.count { folderState.folderOf(it.id)?.id == folder.id },
+                        collapsed = section.collapsed,
+                        onClick = { onToggleFolder(folder.id) },
+                    )
+                }
+                items(section.sessions, key = { it.id }) { item ->
+                    SessionRow(
+                        item = item,
+                        active = item.id == activeSessionId,
+                        nowMillis = nowMillis,
+                        onClick = { onOpenSession(item.id) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            is SessionSection.Unfiled -> {
+                item("group-unfiled") { GroupHeader("Sessions") }
+                items(section.sessions, key = { it.id }) { item ->
+                    SessionRow(
+                        item = item,
+                        active = item.id == activeSessionId,
+                        nowMillis = nowMillis,
+                        onClick = { onOpenSession(item.id) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A folder header: disclosure chevron, name and row count; the row toggles. */
+@Composable
+private fun FolderHeader(
+    name: String,
+    count: Int,
+    collapsed: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = lhPalette()
+    LhPressable(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        pressedColor = palette.accent,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = LhSpacing.x3,
+                    end = LhSpacing.x3,
+                    top = LhSpacing.x3,
+                    bottom = LhSpacing.x1,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
+        ) {
+            ChevronGlyph(
+                expanded = !collapsed,
+                tint = palette.mutedForeground.copy(alpha = 0.8f),
+                dimension = 10.dp,
+            )
+            LhText(
+                text = name,
+                modifier = Modifier.weight(1f),
+                style = uiStyle(
+                    LhType.xs,
+                    palette.mutedForeground.copy(alpha = 0.8f),
+                    letterSpacing = LhTracking.wider,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LhText(
+                text = count.toString(),
+                style = uiStyle(LhType.xs, palette.mutedForeground.copy(alpha = 0.5f)),
+            )
+        }
     }
 }
 

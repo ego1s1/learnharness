@@ -39,6 +39,7 @@ data class ChatError(
 data class ChatScreenState(
     /** Empty on a new-session draft: the top bar renders no title then. */
     val title: String = "",
+    val kind: SessionKind = SessionKind.TEACH,
     val phase: SessionPhase = SessionPhase.PROBE,
     val rows: List<TranscriptRow> = emptyList(),
     /** Null when idle. */
