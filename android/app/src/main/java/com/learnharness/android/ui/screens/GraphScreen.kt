@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.components.GraphCanvas
+import com.learnharness.android.ui.components.GraphNodeDetail
 import com.learnharness.android.ui.components.ChevronGlyph
 import com.learnharness.android.ui.components.CloseGlyph
 import com.learnharness.android.ui.components.LhPressable
@@ -91,6 +92,7 @@ fun GraphScreen(
 ) {
     val palette = lhPalette()
     var showCanvas by remember { mutableStateOf(false) }
+    var detailNodeId by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -127,15 +129,21 @@ fun GraphScreen(
                     modifier = Modifier.padding(horizontal = LhSpacing.x4),
                 )
                 Spacer(Modifier.height(LhSpacing.x2))
-                if (showCanvas) {
+                if (detailNodeId != null) {
+                    GraphNodeDetail(
+                        state = dev.learnharness.android.session.GraphNodeDetailState.from(state, detailNodeId!!),
+                        onOpenChain = { chain ->
+                            detailNodeId = null
+                            onOpenChain(chain)
+                        },
+                        onClose = { detailNodeId = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (showCanvas) {
                     GraphCanvas(
                         nodes = state.nodes,
                         chains = state.visibleChains,
-                        onNodeSelected = { node ->
-                            state.visibleChains
-                                .firstOrNull { chain -> chain.members.any { it.id == node.id } }
-                                ?.let(onOpenChain)
-                        },
+                        onNodeSelected = { node -> detailNodeId = node.id },
                         selectedNodeId = state.chains
                             .firstOrNull { it.id == state.selectedChainId }?.conclusion?.id,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
