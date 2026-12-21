@@ -159,12 +159,12 @@ fun proseStyle(color: Color, weight: FontWeight = FontWeight.Normal): TextStyle 
     )
 }
 
-/** A heading: sans at the theme heading weight, unless SERIF_EVERYWHERE. */
+/** A title: serif by default (titles only), at the theme heading weight. */
 @Composable
 fun headingStyle(size: TextUnit, color: Color): TextStyle {
     val typography = LearnharnessTheme.typography
     return TextStyle(
-        fontFamily = typography.uiFontFamily,
+        fontFamily = typography.titleFontFamily,
         fontSize = size,
         lineHeight = when (size) {
             LhType.xxxl -> LhType.xxxlLine

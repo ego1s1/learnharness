@@ -15,6 +15,7 @@ import com.learnharness.android.ui.design.LhDimens
 import com.learnharness.android.ui.design.LhSpacing
 import com.learnharness.android.ui.design.LhTracking
 import com.learnharness.android.ui.design.LhType
+import com.learnharness.android.ui.design.headingStyle
 import com.learnharness.android.ui.design.lhPalette
 import com.learnharness.android.ui.design.uiStyle
 import com.learnharness.android.ui.model.SessionKind
@@ -59,7 +60,7 @@ fun SessionRow(
             Column(Modifier.weight(1f)) {
                 LhText(
                     text = item.title,
-                    style = uiStyle(LhType.lg, palette.foreground),
+                    style = headingStyle(LhType.lg, palette.foreground),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
