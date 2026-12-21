@@ -24,6 +24,8 @@ data class ChatMessage(
     val name: String? = null,
     /** Calls carried by an assistant message; empty for every other role. */
     val toolCalls: List<ToolCall> = emptyList(),
+    /** Vision parts as data URLs; serialized as content array parts. */
+    val imageDataUrls: List<String> = emptyList(),
 )
 
 enum class ChatRole(val wire: String) {
@@ -51,6 +53,9 @@ data class ChatCompletionRequest(
     val stream: Boolean = true,
     val temperature: Double? = null,
     val tools: List<ToolDefinition> = emptyList(),
+    /** Routing hint for providers that need one (OpenCode Go requires the
+     *  x-opencode-session header). Sent as a header, never in the JSON body. */
+    val sessionId: String? = null,
 )
 
 fun ChatCompletionRequest.toJson(): JsonValue.Obj = jsonObject(
@@ -61,7 +66,23 @@ fun ChatCompletionRequest.toJson(): JsonValue.Obj = jsonObject(
         messages.map { message ->
             jsonObject(
                 "role" to JsonValue.of(message.role.wire),
-                "content" to message.content?.let { JsonValue.of(it) },
+                "content" to if (message.imageDataUrls.isEmpty()) {
+                    message.content?.let { JsonValue.of(it) }
+                } else {
+                    jsonArray(buildList {
+                        message.content?.let { text ->
+                            add(jsonObject("type" to JsonValue.of("text"), "text" to JsonValue.of(text)))
+                        }
+                        message.imageDataUrls.forEach { url ->
+                            add(
+                                jsonObject(
+                                    "type" to JsonValue.of("image_url"),
+                                    "image_url" to jsonObject("url" to JsonValue.of(url)),
+                                ),
+                            )
+                        }
+                    })
+                },
                 "tool_call_id" to message.toolCallId?.let { JsonValue.of(it) },
                 "name" to message.name?.let { JsonValue.of(it) },
                 "tool_calls" to message.toolCalls.takeIf { it.isNotEmpty() }?.let { calls ->

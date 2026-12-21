@@ -97,6 +97,86 @@ fun GraphGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp
     }
 }
 
+/** Palette with paint dots: the appearance category. */
+@Composable
+fun PaletteGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp) {
+    Glyph(tint, modifier.size(dimension), 1.5.dp) { stroke ->
+        drawCircle(tint, radius = size.minDimension * 0.36f, center = point(0.5f, 0.5f), style = stroke)
+        drawCircle(tint, radius = size.minDimension * 0.045f, center = point(0.36f, 0.38f))
+        drawCircle(tint, radius = size.minDimension * 0.045f, center = point(0.54f, 0.32f))
+        drawCircle(tint, radius = size.minDimension * 0.045f, center = point(0.62f, 0.48f))
+    }
+}
+
+/** Key: the models and keys category. */
+@Composable
+fun KeyGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp) {
+    Glyph(tint, modifier.size(dimension), 1.5.dp) { stroke ->
+        drawCircle(tint, radius = size.minDimension * 0.20f, center = point(0.34f, 0.34f), style = stroke)
+        drawLine(tint, point(0.48f, 0.48f), point(0.84f, 0.84f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.68f, 0.68f), point(0.84f, 0.56f), stroke.width, StrokeCap.Round)
+    }
+}
+
+/** Microphone: the dictation category. */
+@Composable
+fun MicGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp) {
+    Glyph(tint, modifier.size(dimension), 1.5.dp) { stroke ->
+        drawArc(
+            color = tint,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = point(0.24f, 0.40f),
+            size = Size(size.width * 0.52f, size.height * 0.44f),
+            style = stroke,
+        )
+        drawLine(tint, point(0.5f, 0.20f), point(0.5f, 0.62f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.5f, 0.84f), point(0.5f, 0.92f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.34f, 0.92f), point(0.66f, 0.92f), stroke.width, StrokeCap.Round)
+    }
+}
+
+/** Keyboard outline with key dots: the keyboard category. */
+@Composable
+fun KeyboardGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp) {
+    Glyph(tint, modifier.size(dimension), 1.5.dp) { stroke ->
+        drawRoundRect(
+            color = tint,
+            topLeft = point(0.08f, 0.28f),
+            size = Size(size.width * 0.84f, size.height * 0.44f),
+            cornerRadius = CornerRadius(size.minDimension * 0.08f),
+            style = stroke,
+        )
+        for (x in listOf(0.26f, 0.42f, 0.58f, 0.74f)) {
+            drawCircle(tint, radius = size.minDimension * 0.035f, center = point(x, 0.42f))
+        }
+        drawLine(tint, point(0.34f, 0.60f), point(0.66f, 0.60f), stroke.width, StrokeCap.Round)
+    }
+}
+
+/** Puzzle piece: the plugins category. */
+@Composable
+fun PuzzleGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp) {
+    Glyph(tint, modifier.size(dimension), 1.5.dp) { stroke ->
+        val path = Path().apply {
+            moveTo(point(0.30f, 0.16f).x, point(0.30f, 0.16f).y)
+            lineTo(point(0.46f, 0.16f).x, point(0.46f, 0.16f).y)
+            cubicTo(
+                point(0.46f, 0.34f).x, point(0.46f, 0.34f).y,
+                point(0.66f, 0.34f).x, point(0.66f, 0.34f).y,
+                point(0.66f, 0.16f).x, point(0.66f, 0.16f).y,
+            )
+            lineTo(point(0.84f, 0.16f).x, point(0.84f, 0.16f).y)
+            lineTo(point(0.84f, 0.84f).x, point(0.84f, 0.84f).y)
+            lineTo(point(0.16f, 0.84f).x, point(0.16f, 0.84f).y)
+            lineTo(point(0.16f, 0.16f).x, point(0.16f, 0.16f).y)
+            close()
+        }
+        drawPath(path, tint, style = stroke)
+    }
+}
+
 /** The magnifier: the sessions search field's leading glyph. */
 @Composable
 fun SearchGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 12.dp) {

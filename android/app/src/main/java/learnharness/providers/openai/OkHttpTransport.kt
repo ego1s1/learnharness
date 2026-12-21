@@ -51,9 +51,13 @@ class OkHttpTransport(
     fun buildRequest(request: ChatCompletionRequest, apiKey: String): Request {
         require(apiKey.isNotBlank()) { "apiKey must not be blank" }
         val body = request.toJsonText().toRequestBody(JSON_MEDIA_TYPE)
-        return Request.Builder()
+        val builder = Request.Builder()
             .url(config.chatCompletionsUrl)
             .header("Authorization", "Bearer $apiKey")
+        request.sessionId?.takeIf { it.isNotBlank() }?.let { sessionId ->
+            builder.header("x-opencode-session", sessionId)
+        }
+        return builder
             .header("Accept", "text/event-stream")
             .header("Content-Type", "application/json")
             .post(body)

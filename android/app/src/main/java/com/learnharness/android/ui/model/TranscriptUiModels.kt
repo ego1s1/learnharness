@@ -1,5 +1,7 @@
 package com.learnharness.android.ui.model
 
+import learnharness.contracts.ImageSnapshot
+
 /**
  * Transcript rows, one per desktop transcript entry family:
  * `components/transcript-flow.tsx` ([TranscriptEntryKind]) and the
@@ -103,8 +105,11 @@ sealed interface TranscriptRow {
     data class User(
         override val id: String,
         val text: String,
-        /** Images travel as snapshots on the record; the phone shows a count. */
+        /** Images the record declares, drawn as a count when none can be shown. */
         val imageCount: Int = 0,
+        /** Drawable snapshots when the record carries image data; empty when it
+         *  only declares images (the count line still shows). */
+        val images: List<ImageSnapshot> = emptyList(),
     ) : TranscriptRow {
         override val entryKind: TranscriptEntryKind = TranscriptEntryKind.LEARNER
     }

@@ -244,6 +244,41 @@ class ToolLoopTest {
     }
 
     @Test
+    fun theToolCallCallbackReceivesStartedThenGrowingArguments() = runBlocking {
+        val provider = ScriptedProvider { requestIndex, _ ->
+            when (requestIndex) {
+                1 -> listOf(
+                    ProviderStreamEvent.ToolCallStarted(0, "call_1", "quiz"),
+                    ProviderStreamEvent.ToolCallArgumentsDelta(0, "call_1", "{\"node"),
+                    ProviderStreamEvent.ToolCallArgumentsDelta(0, "call_1", "Id\":\"n1\"}"),
+                    finish(FinishReason.TOOL_CALLS),
+                    done,
+                )
+                else -> listOf(text("Done."), finish(FinishReason.STOP), done)
+            }
+        }
+        val seen = mutableListOf<String>()
+        val loop = ToolLoop(
+            stream = provider,
+            newMessageId = ids(),
+            onToolCall = { index, id, name, argumentsSoFar ->
+                seen += "$index|$id|$name|$argumentsSoFar"
+            },
+        )
+
+        loop.run(emptyList(), "test-model")
+
+        assertEquals(
+            listOf(
+                "0|call_1|quiz|",
+                "0|call_1|quiz|{\"node",
+                "0|call_1|quiz|{\"nodeId\":\"n1\"}",
+            ),
+            seen,
+        )
+    }
+
+    @Test
     fun theTextCallbackIsSilentForToolOnlyRounds() = runBlocking {
         val provider = ScriptedProvider { requestIndex, _ ->
             when (requestIndex) {

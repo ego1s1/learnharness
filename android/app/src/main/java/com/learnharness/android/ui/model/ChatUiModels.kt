@@ -46,4 +46,7 @@ data class ChatScreenState(
     val streaming: StreamingState? = null,
     val error: ChatError? = null,
     val composer: ComposerState = ComposerState(),
+    /** The last refused attachment, already phrased for the composer strip
+     *  (`AttachmentRefusal.message`); null when nothing was refused. */
+    val attachmentError: String? = null,
 )

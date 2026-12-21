@@ -1,5 +1,6 @@
 package dev.learnharness.android.session
 
+import com.learnharness.android.ui.model.AssistantBlock
 import com.learnharness.android.ui.model.SessionKind
 import com.learnharness.android.ui.model.TranscriptRow
 import dev.learnharness.android.persistence.ContractJson
@@ -47,7 +48,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Session-layer behavior against hand-written doubles: an in-memory
@@ -184,6 +187,60 @@ class SessionControllerTest {
         assertEquals(LIST_SESSIONS_TOOL, result.toolName)
         assertTrue(SessionTranscript.textOf(result.content).contains("Saved lesson"))
         assertEquals(listOf(LIST_SESSIONS_TOOL), transport.requests.first().tools.map { it.name })
+    }
+
+    @Test
+    fun liveRowShowsTheToolCallBeforeTheTurnSettles() = runBlocking {
+        val store = FakeChatStore()
+        val auth = FakeAuthStore(mutableMapOf("OPENAI_API_KEY" to "sk-test"))
+        val callLineSeen = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var held = false
+        val transport = FakeTransport(
+            onLine = { call, index ->
+                // Hold the first round open right after its tool-call chunk
+                // dispatched (the blank line ends the SSE event), so the live
+                // row is observed before anything settles.
+                if (call == 1 && index == 1 && !held) {
+                    held = true
+                    callLineSeen.countDown()
+                    release.await(3, TimeUnit.SECONDS)
+                }
+            },
+            script = { call, _ ->
+                if (call == 1) {
+                    sse(toolCallDelta("call_1", "quiz", "{\"nodeId\":\"n1\"}"), finish("tool_calls"), "[DONE]")
+                } else {
+                    sse(textDelta("Done"), finish("stop"), "[DONE]")
+                }
+            },
+        )
+        val controller = controller(store, auth, transport)
+        controller.createChat(ChatKind.TEACH)
+        controller.activeChatId.await { it != null }
+
+        controller.send("Go")
+        assertTrue("the tool round never reached the transport", callLineSeen.await(5, TimeUnit.SECONDS))
+        controller.activeChat.await { state ->
+            state.rows.any { row ->
+                row is TranscriptRow.Assistant && row.streaming && row.blocks.any { block ->
+                    block is AssistantBlock.Text && "quiz" in block.text && "nodeId" in block.text
+                }
+            }
+        }
+        // The turn is still running while the live row shows the call.
+        assertTrue(controller.activeChat.value.composer.busy)
+        release.countDown()
+
+        controller.activeChat.await { !it.composer.busy }
+        assertTrue(controller.activeChat.value.rows.none { it is TranscriptRow.Assistant && it.streaming })
+        val call = store.records.values.single().messages.map(::decode)
+            .filterIsInstance<LhAssistantMessage>()
+            .first()
+            .content
+            .filterIsInstance<LhToolCallBlock>()
+            .single()
+        assertEquals("quiz", call.name)
     }
 
     @Test

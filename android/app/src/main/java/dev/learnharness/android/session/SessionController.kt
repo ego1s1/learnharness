@@ -1,5 +1,6 @@
 package dev.learnharness.android.session
 
+import com.learnharness.android.ui.model.AssistantBlock
 import com.learnharness.android.ui.model.ChatError
 import com.learnharness.android.ui.model.ChatScreenState
 import com.learnharness.android.ui.model.SessionKind
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import learnharness.contracts.ChatKind
 import learnharness.contracts.ChatSummary
+import learnharness.contracts.LhToolCallBlock
 import learnharness.contracts.LhUserMessage
 import learnharness.contracts.Phase3
 import learnharness.providers.openai.ChatTransport
@@ -74,11 +76,14 @@ class SessionController(
     /** Model used when the chat record carries no per-chat model setting. */
     private val defaultModel: String,
     private val apiKeyName: String = DEFAULT_API_KEY_NAME,
+    /** Env vars tried in order when resolving the turn key. */
+    private val apiKeyNames: List<String> = listOf(apiKeyName),
+    /** Per-turn transport selected by the env var the key came from. */
+    private val transportForEnvVar: (String) -> ChatTransport = { transport },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val now: () -> Long = System::currentTimeMillis,
     private val newMessageId: () -> String = { "msg_${UUID.randomUUID().toString().take(12)}" },
 ) {
-    private val client = OpenAiChatClient(transport)
 
     private val _listState = MutableStateFlow(SessionListState())
     val listState: StateFlow<SessionListState> = _listState.asStateFlow()
@@ -196,6 +201,19 @@ class SessionController(
     // ─── turns ─────────────────────────────────────────────────────────
 
     /** Appends [text] as a learner message and streams the reply. */
+    /** Sends [text] with attached images as one learner message. */
+    fun sendWithImages(text: String, images: List<learnharness.contracts.ImageSnapshot>) {
+        val chatId = _activeChatId.value ?: return
+        if (images.isEmpty()) {
+            send(text)
+            return
+        }
+        if (jobs[chatId]?.isActive == true) return
+        lastUserTexts[chatId] = text.trim()
+        updateChat(chatId) { it.copy(composer = it.composer.copy(value = "")) }
+        launchTurn(chatId, text.trim(), appendUser = true, images = images)
+    }
+
     fun send(text: String) {
         val chatId = _activeChatId.value ?: return
         val trimmed = text.trim()
@@ -227,7 +245,7 @@ class SessionController(
         updateChat(chatId) { it.copy(composer = it.composer.copy(value = value)) }
     }
 
-    private fun launchTurn(chatId: String, text: String, appendUser: Boolean) {
+    private fun launchTurn(chatId: String, text: String, appendUser: Boolean, images: List<learnharness.contracts.ImageSnapshot> = emptyList()) {
         val job = scope.launch {
             val self = currentCoroutineContext()[Job]
             updateChat(chatId) {
@@ -238,7 +256,7 @@ class SessionController(
                 )
             }
             try {
-                runTurn(chatId, text, appendUser)
+                runTurn(chatId, text, appendUser, images)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -256,9 +274,10 @@ class SessionController(
         jobs[chatId] = job
     }
 
-    private suspend fun runTurn(chatId: String, text: String, appendUser: Boolean) {
+    private suspend fun runTurn(chatId: String, text: String, appendUser: Boolean, images: List<learnharness.contracts.ImageSnapshot> = emptyList()) {
         val session = sessions[chatId] ?: loadSession(chatId) ?: return
-        val apiKey = readApiKey()
+        val resolvedKey = readApiKey()
+        val apiKey = resolvedKey?.first
         if (apiKey == null) {
             _keyState.value = ProviderKeyState.NOT_CONFIGURED
             updateChat(chatId) {
@@ -273,7 +292,19 @@ class SessionController(
         _keyState.value = ProviderKeyState.CONFIGURED
 
         if (appendUser) {
-            session.raw += SessionMessageCodec.encode(SessionMessageCodec.user(newMessageId(), text, now()))
+            val message = if (images.isEmpty()) {
+                SessionMessageCodec.user(newMessageId(), text, now())
+            } else {
+                images.forEach { snapshot ->
+                    chatStore.saveImageSnapshot(chatId, snapshot.snapshotId(), snapshot.toStorageSnapshot())
+                }
+                LhUserMessage(
+                    id = newMessageId(),
+                    content = learnerContentBlocks(text, images),
+                    timestamp = now(),
+                )
+            }
+            session.raw += SessionMessageCodec.encode(message)
             chatStore.saveMessages(chatId, session.raw.toList())
             renderSaved(chatId, session)
         }
@@ -281,15 +312,29 @@ class SessionController(
         val requestModel = session.record.settings?.model?.id?.takeIf { it.isNotBlank() } ?: defaultModel
         val liveId = newMessageId()
         var liveText = ""
+        // Calls of the round in flight, keyed by provider index; cleared when
+        // the next round's stream starts, like liveText.
+        val liveCalls = sortedMapOf<Int, LhToolCallBlock>()
+        val client = OpenAiChatClient(transportForEnvVar(resolvedKey!!.second))
         val loop = ToolLoop(
             stream = { request ->
                 liveText = ""
+                liveCalls.clear()
                 client.stream(request, apiKey)
             },
             tools = listOf(listSessionsTool(summaries)),
             onTextDelta = { accumulated ->
                 liveText = accumulated
-                publishLive(chatId, session, liveId, accumulated, requestModel)
+                publishLive(chatId, session, liveId, accumulated, liveCalls.values.toList(), requestModel)
+            },
+            sessionId = chatId,
+            onToolCall = { index, id, name, argumentsSoFar ->
+                liveCalls[index] = LhToolCallBlock(
+                    id = id ?: "call_$index",
+                    name = name ?: UNKNOWN_TOOL_NAME,
+                    arguments = argumentsSoFar.takeIf { it.isNotEmpty() },
+                )
+                publishLive(chatId, session, liveId, liveText, liveCalls.values.toList(), requestModel)
             },
         )
 
@@ -355,27 +400,43 @@ class SessionController(
         refreshList()
     }
 
+    /**
+     * Publishes the tail of the in-flight round: the assistant text so far
+     * plus one line per tool call (name and arguments received so far). The
+     * phone's assistant row draws prose and reasoning only, so a live call
+     * with no card of its own rides the row as text; the settled record
+     * replaces the whole row with the real tool result.
+     */
     private fun publishLive(
         chatId: String,
         session: ChatSession,
         liveId: String,
         text: String,
+        calls: List<LhToolCallBlock>,
         model: String,
     ) {
         val live = SessionMessageCodec.assistant(
             id = liveId,
             text = text,
-            toolCalls = emptyList(),
+            toolCalls = calls,
             model = model,
             stopReason = "pending",
             timestamp = now(),
         )
+        val row = SessionTranscript.liveAssistantRow(live)
+        val callLines = calls.map { AssistantBlock.Text(liveCallLine(it)) }
         updateChat(chatId) {
             it.copy(
-                rows = session.rows + SessionTranscript.liveAssistantRow(live),
+                rows = session.rows + row.copy(blocks = row.blocks + callLines),
                 streaming = StreamingState(),
             )
         }
+    }
+
+    /** One line for a call still streaming: its name and raw argument text. */
+    private fun liveCallLine(call: LhToolCallBlock): String {
+        val arguments = call.arguments?.toString().orEmpty()
+        return if (arguments.isEmpty()) "→ ${call.name}" else "→ ${call.name} $arguments"
     }
 
     // ─── helpers ───────────────────────────────────────────────────────
@@ -421,8 +482,11 @@ class SessionController(
     }
 
     /** The key, or null when absent or unreadable. Never throws. */
-    private suspend fun readApiKey(): String? = try {
-        authStore.authVars()[apiKeyName]?.takeIf { it.isNotBlank() }
+    private suspend fun readApiKey(): Pair<String, String>? = try {
+        val vars = authStore.authVars()
+        apiKeyNames.firstNotNullOfOrNull { name ->
+            vars[name]?.takeIf { it.isNotBlank() }?.let { it to name }
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -430,6 +494,8 @@ class SessionController(
     }
 
     private companion object {
+        /** Same fallback the loop stamps on a call whose provider sent no name. */
+        const val UNKNOWN_TOOL_NAME = "unknown"
         const val NEW_CHAT_TITLE = "Untitled session"
         const val SESSION_NOT_FOUND_MESSAGE = "Session not found."
         const val LIST_FAILED_MESSAGE = "Could not read sessions."

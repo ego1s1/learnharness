@@ -3,6 +3,7 @@ package com.learnharness.android.ui.mapping
 import com.learnharness.android.ui.model.AssistantBlock
 import com.learnharness.android.ui.model.MarkerKind
 import com.learnharness.android.ui.model.TranscriptRow
+import dev.learnharness.android.session.toSnapshotOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -52,10 +53,15 @@ private fun LhUserMessage.toTranscriptRow(): TranscriptRow.User {
         is LhUserText -> body.text
         is LhUserBlocks -> body.blocks.filterIsInstance<LhTextBlock>().joinToString("\n") { it.text }
     }
+    val imageBlocks = blocks.filterIsInstance<LhImageBlock>()
+    val images = imageBlocks.mapNotNull { it.toSnapshotOrNull() }
     return TranscriptRow.User(
         id = id,
         text = text,
-        imageCount = blocks.count { it is LhImageBlock },
+        // Drawable snapshots when the blocks carry decodable data; otherwise
+        // the count line stands for every declared image block.
+        imageCount = if (images.isEmpty()) imageBlocks.size else images.size,
+        images = images,
     )
 }
 

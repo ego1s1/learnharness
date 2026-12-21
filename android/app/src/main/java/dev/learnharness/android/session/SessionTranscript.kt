@@ -17,6 +17,7 @@ import learnharness.contracts.LhTextBlock
 import learnharness.contracts.LhThinkingBlock
 import learnharness.contracts.LhToolCallBlock
 import learnharness.contracts.LhToolResultMessage
+import learnharness.contracts.LhImageBlock
 import learnharness.contracts.LhUserBlocks
 import learnharness.contracts.LhUserContent
 import learnharness.contracts.LhUserMessage
@@ -39,7 +40,15 @@ object SessionTranscript {
     fun rows(messages: List<LhMessage>): List<TranscriptRow> = messages.mapNotNull(::row)
 
     fun row(message: LhMessage): TranscriptRow? = when (message) {
-        is LhUserMessage -> TranscriptRow.User(id = message.id, text = userText(message.content))
+        is LhUserMessage -> TranscriptRow.User(
+            id = message.id,
+            text = userText(message.content),
+            images = (message.content as? LhUserBlocks)
+                ?.blocks
+                ?.filterIsInstance<LhImageBlock>()
+                ?.mapNotNull { it.toSnapshotOrNull() }
+                ?: emptyList(),
+        )
         is LhAssistantMessage -> assistantRow(message)
         is LhToolResultMessage -> TranscriptRow.ToolResult(
             id = message.id,
