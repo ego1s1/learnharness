@@ -239,8 +239,8 @@ class MainActivity : ComponentActivity() {
                         onHome = { screen = Screen.LIST },
                         onSettings = { screen = Screen.SETTINGS },
                         onSearch = { screen = Screen.LIST; searchSignal++ },
-                        onNewTeaching = { screen = Screen.CHAT },
-                        onNewPractice = { screen = Screen.CHAT },
+                        onNewTeaching = { controller.createChat(ChatKind.TEACH); screen = Screen.CHAT },
+                        onNewPractice = { controller.createChat(ChatKind.PRACTICE); screen = Screen.CHAT },
                     )
                 }
                 }
