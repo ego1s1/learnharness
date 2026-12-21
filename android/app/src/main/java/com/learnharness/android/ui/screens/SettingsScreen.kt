@@ -100,6 +100,7 @@ fun SettingsScreen(
     extraState: ExtraSettingsUiState? = null,
     onShortcutEnabledChange: (String, Boolean) -> Unit = { _, _ -> },
     onPluginEnabledChange: (String, Boolean) -> Unit = { _, _ -> },
+    onOpenPlugin: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -248,6 +249,7 @@ fun SettingsScreen(
                             PluginsSettingsSection(
                                 plugins = extra.plugins,
                                 onEnabledChange = onPluginEnabledChange,
+                                onOpenPlugin = onOpenPlugin,
                             )
                             Spacer(Modifier.height(110.dp))
                         }

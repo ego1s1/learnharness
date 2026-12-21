@@ -40,6 +40,7 @@ import com.learnharness.android.ui.screens.ChatScreen
 import com.learnharness.android.ui.screens.SessionListScreen
 import com.learnharness.android.ui.screens.GraphScreen
 import com.learnharness.android.ui.screens.ModelPickerScreen
+import com.learnharness.android.ui.screens.PluginHostScreen
 import com.learnharness.android.ui.screens.SettingsScreen
 import com.learnharness.android.ui.theme.ColorSchemePreference
 import com.learnharness.android.ui.theme.FontChoices
@@ -62,7 +63,7 @@ import dev.learnharness.android.session.folderListState
 import dev.learnharness.android.session.GraphDaoSource
 import dev.learnharness.android.session.GraphListState
 import dev.learnharness.android.session.ExtraSettingsState
-import dev.learnharness.android.session.PluginRecordSource
+import dev.learnharness.android.session.AssetPluginRoster
 import com.learnharness.android.ui.model.ComposerAttachment
 import dev.learnharness.android.session.AndroidSpeechRecognizer
 import dev.learnharness.android.session.AttachmentResult
@@ -125,10 +126,7 @@ class MainActivity : ComponentActivity() {
                 val extraSettingsHolder = remember(db) {
                     ExtraSettingsState(
                         RoomSettingsStore(db),
-                        object : PluginRecordSource {
-                            override suspend fun installedPlugins(): List<dev.learnharness.android.session.PluginRecord> =
-                                emptyList()
-                        },
+                        AssetPluginRoster(this@MainActivity.assets),
                         activityScope,
                     )
                 }
@@ -236,7 +234,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 var searchSignal by remember { mutableStateOf(0) }
-                BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
+                var hostPlugin by remember { mutableStateOf<Pair<String, String>?>(null) }
+                BackHandler(enabled = hostPlugin != null) { hostPlugin = null }
+                BackHandler(enabled = hostPlugin == null && screen != Screen.LIST) { screen = Screen.LIST }
+                if (hostPlugin != null) {
+                    val (pluginId, pluginName) = hostPlugin!!
+                    PluginHostScreen(
+                        pluginId = pluginId,
+                        pluginName = pluginName,
+                        onBack = { hostPlugin = null },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
                 Box(Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = screen,
@@ -299,6 +308,7 @@ class MainActivity : ComponentActivity() {
                             onPluginEnabledChange = { id, enabled ->
                                 extraSettingsHolder.setPluginEnabled(id, enabled)
                             },
+                            onOpenPlugin = { id, name -> hostPlugin = id to name },
                             onBack = { screen = Screen.LIST },
                         )
                         Screen.LIST -> SessionListScreen(
@@ -364,6 +374,7 @@ class MainActivity : ComponentActivity() {
                         onNewTeaching = { controller.createChat(ChatKind.TEACH); screen = Screen.CHAT },
                         onNewPractice = { controller.createChat(ChatKind.PRACTICE); screen = Screen.CHAT },
                     )
+                }
                 }
                 }
             }

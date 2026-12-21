@@ -83,6 +83,7 @@ fun PluginsSettingsSection(
     plugins: List<PluginRowView>,
     onEnabledChange: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlugin: (String, String) -> Unit = { _, _ -> },
 ) {
     val palette = lhPalette()
     Column(modifier.fillMaxWidth()) {
@@ -109,6 +110,26 @@ fun PluginsSettingsSection(
                     checked = plugin.enabled,
                     onCheckedChange = { enabled -> onEnabledChange(plugin.id, enabled) },
                 )
+                if (plugin.enabled) {
+                    LhPressable(
+                        onClick = { onOpenPlugin(plugin.id, plugin.name) },
+                        modifier = Modifier.fillMaxWidth(),
+                        pressedColor = palette.accent,
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = LhDimens.chromeButton)
+                                .padding(horizontal = LhSpacing.x4),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LhText(
+                                text = "Open ${plugin.name}",
+                                style = uiStyle(LhType.sm, palette.mutedForeground),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

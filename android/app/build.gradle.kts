@@ -8,6 +8,8 @@ android {
     namespace = "com.learnharness.android"
     compileSdk = 37
     compileSdkMinor = 2
+    // Pinned so the QuickJS build uses the same NDK as the compile spike.
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         // Placeholder: needs operator confirmation before release.
@@ -16,6 +18,27 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        // libquickjs.so is built for arm64 only; the spike measured this ABI.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+
+        externalNativeBuild {
+            cmake {
+                // Android 15+ needs 16 KB page-aligned LOAD segments; NDK 27
+                // still defaults arm64 to 4 KB. CMakeLists.txt repeats the
+                // flag so a direct CMake build keeps the same alignment.
+                arguments += "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {
@@ -82,4 +105,20 @@ dependencies {
     testImplementation(libs.androidx.test.core)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// Stage the session-notes plugin frontend (built dist) into assets for the
+// WebView host. Missing dist warns instead of failing ordinary builds; the
+// host surfaces the absence as diagnostics.
+val stageSessionNotesPlugin by tasks.registering(Copy::class) {
+    val dist = rootProject.file("../plugins/session-notes/dist")
+    if (dist.exists()) {
+        from(dist)
+        into(file("src/main/assets/plugins/session-notes"))
+    } else {
+        doFirst { logger.warn("session-notes dist missing; plugin host will show diagnostics. Build it with npm run build in plugins/session-notes.") }
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(stageSessionNotesPlugin)
 }
