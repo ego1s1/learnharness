@@ -1,5 +1,10 @@
 package com.learnharness.android.ui.screens
 
+import com.learnharness.android.ui.design.LhTracking
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.learnharness.android.ui.components.GraphCanvas
 import com.learnharness.android.ui.components.ChevronGlyph
 import com.learnharness.android.ui.components.CloseGlyph
 import com.learnharness.android.ui.components.LhPressable
@@ -84,6 +90,7 @@ fun GraphScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
+    var showCanvas by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -113,11 +120,34 @@ fun GraphScreen(
                 onRetry = onRetry,
             )
 
-            is GraphListStatus.Ready -> GraphChainList(
-                state = state,
-                onOpenChain = onOpenChain,
-                modifier = Modifier.weight(1f),
-            )
+            is GraphListStatus.Ready -> {
+                GraphViewToggle(
+                    showCanvas = showCanvas,
+                    onShowCanvasChange = { showCanvas = it },
+                    modifier = Modifier.padding(horizontal = LhSpacing.x4),
+                )
+                Spacer(Modifier.height(LhSpacing.x2))
+                if (showCanvas) {
+                    GraphCanvas(
+                        nodes = state.nodes,
+                        chains = state.visibleChains,
+                        onNodeSelected = { node ->
+                            state.visibleChains
+                                .firstOrNull { chain -> chain.members.any { it.id == node.id } }
+                                ?.let(onOpenChain)
+                        },
+                        selectedNodeId = state.chains
+                            .firstOrNull { it.id == state.selectedChainId }?.conclusion?.id,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                } else {
+                    GraphChainList(
+                        state = state,
+                        onOpenChain = onOpenChain,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }
@@ -402,3 +432,48 @@ private fun countLabel(count: Int, noun: String): String =
 /** The table's date column: the ISO day, or an honest blank. */
 private fun chainDate(createdAt: String): String =
     createdAt.take(10).ifBlank { "no date" }
+
+
+@Composable
+private fun GraphViewToggle(
+    showCanvas: Boolean,
+    onShowCanvasChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = lhPalette()
+    val pill = RoundedCornerShape(percent = 50)
+    Row(
+        modifier = modifier
+            .clip(pill)
+            .background(palette.background)
+            .border(1.dp, palette.border.copy(alpha = 0.6f), pill)
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        listOf("Chains" to false, "Canvas" to true).forEach { (label, canvas) ->
+            val active = showCanvas == canvas
+            LhPressable(
+                onClick = { onShowCanvasChange(canvas) },
+                modifier = Modifier.weight(1f),
+                shape = pill,
+                restColor = if (active) palette.accent else Color.Transparent,
+                pressedColor = palette.accent,
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(44.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LhText(
+                        text = label,
+                        style = uiStyle(
+                            LhType.xs,
+                            if (active) palette.foreground else palette.mutedForeground,
+                            letterSpacing = LhTracking.wider,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package dev.learnharness.android.session
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -24,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -216,6 +218,75 @@ class ToolLoopTest {
         assertEquals("Par", SessionTranscript.textOf(assistant.content))
         assertEquals("error", assistant.stopReason)
         assertEquals("boom", assistant.errorMessage)
+    }
+
+    @Test
+    fun theTextCallbackReceivesGrowingPrefixesInOrder() = runBlocking {
+        val provider = ScriptedProvider { _, _ ->
+            listOf(
+                text("Hel"),
+                text("lo"),
+                text(", world"),
+                finish(FinishReason.STOP),
+                done,
+            )
+        }
+        val seen = mutableListOf<String>()
+        val loop = ToolLoop(
+            stream = provider,
+            newMessageId = ids(),
+            onTextDelta = { seen += it },
+        )
+
+        loop.run(emptyList(), "test-model")
+
+        assertEquals(listOf("Hel", "Hello", "Hello, world"), seen)
+    }
+
+    @Test
+    fun theTextCallbackIsSilentForToolOnlyRounds() = runBlocking {
+        val provider = ScriptedProvider { requestIndex, _ ->
+            when (requestIndex) {
+                1 -> toolCall(id = "call_1", name = "echo") +
+                    listOf(finish(FinishReason.TOOL_CALLS), done)
+                else -> listOf(text("Done."), finish(FinishReason.STOP), done)
+            }
+        }
+        val echo = RegisteredTool(
+            definition = ToolDefinition(name = "echo"),
+            executor = ToolExecutor { ToolOutput("ok") },
+        )
+        val seen = mutableListOf<String>()
+        val loop = ToolLoop(
+            provider,
+            listOf(echo),
+            maxSteps = 4,
+            newMessageId = ids(),
+            onTextDelta = { seen += it },
+        )
+
+        loop.run(emptyList(), "test-model")
+
+        assertEquals(listOf("Done."), seen)
+    }
+
+    @Test
+    fun aCancellationFromTheTextCallbackPropagatesLikeStreamCancellation() = runBlocking {
+        val provider = ScriptedProvider { _, _ ->
+            listOf(text("Par"), text("tial"))
+        }
+        val loop = ToolLoop(
+            stream = provider,
+            newMessageId = ids(),
+            onTextDelta = { throw CancellationException("stopped") },
+        )
+
+        try {
+            loop.run(emptyList(), "test-model")
+            fail("expected the callback's cancellation to propagate")
+        } catch (e: CancellationException) {
+            assertEquals("stopped", e.message)
+        }
     }
 
     @Test

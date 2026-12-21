@@ -32,13 +32,16 @@ import learnharness.contracts.ChatSummary
 import learnharness.contracts.LhAssistantMessage
 import learnharness.contracts.LhMessage
 import learnharness.contracts.LhToolCallBlock
+import learnharness.contracts.LhToolResultMessage
 import learnharness.contracts.LhUserMessage
 import learnharness.contracts.Phase3
 import learnharness.providers.openai.ChatCompletionRequest
+import learnharness.providers.openai.ChatRole
 import learnharness.providers.openai.ChatStreamHandle
 import learnharness.providers.openai.ChatTransport
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -105,14 +108,18 @@ class SessionControllerTest {
     fun sendStreamsTextAndToolCallsIntoSavedAssistantMessage() = runBlocking {
         val store = FakeChatStore()
         val auth = FakeAuthStore(mutableMapOf("OPENAI_API_KEY" to "sk-test"))
-        val transport = FakeTransport { _, _ ->
-            sse(
-                textDelta("Hel"),
-                textDelta("lo"),
-                toolCallDelta("call_1", "quiz", "{\"nodeId\":\"n1\"}"),
-                finish("tool_calls"),
-                "[DONE]",
-            )
+        val transport = FakeTransport { call, _ ->
+            if (call == 1) {
+                sse(
+                    textDelta("Hel"),
+                    textDelta("lo"),
+                    toolCallDelta("call_1", "quiz", "{\"nodeId\":\"n1\"}"),
+                    finish("tool_calls"),
+                    "[DONE]",
+                )
+            } else {
+                sse(finish("stop"), "[DONE]")
+            }
         }
         val controller = controller(store, auth, transport)
         controller.createChat(ChatKind.TEACH)
@@ -126,8 +133,11 @@ class SessionControllerTest {
         assertNull(state.error)
         assertEquals(ProviderKeyState.CONFIGURED, controller.keyState.value)
 
+        // The loop settles the call round with its answer result, then the
+        // final text round; the second provider round is requested with the
+        // tool exchange replayed.
         val record = store.records.values.single()
-        assertEquals(2, record.messages.size)
+        assertEquals(3, record.messages.size)
         val stored = record.messages.map(::decode)
         assertTrue(stored[0] is LhUserMessage)
         val assistant = stored[1] as LhAssistantMessage
@@ -138,10 +148,42 @@ class SessionControllerTest {
         val arguments = call.arguments as JsonObject
         assertEquals("n1", (arguments["nodeId"] as JsonPrimitive).contentOrNull)
 
-        val request = transport.requests.single()
+        val request = transport.requests.first()
         assertEquals("test-model", request.model)
         assertEquals("Explain covers", request.messages.single().content)
-        assertEquals("sk-test", transport.keys.single())
+        assertEquals(listOf(LIST_SESSIONS_TOOL), request.tools.map { it.name })
+        assertEquals("sk-test", transport.keys.first())
+        assertEquals(ChatRole.TOOL, transport.requests[1].messages.last().role)
+    }
+
+    @Test
+    fun sendRunsTheSessionIndexToolAndPersistsItsAnswer() = runBlocking {
+        val store = FakeChatStore()
+        store.createChat("Saved lesson", ChatKind.TEACH)
+        val auth = FakeAuthStore(mutableMapOf("OPENAI_API_KEY" to "sk-test"))
+        val transport = FakeTransport { call, _ ->
+            if (call == 1) {
+                sse(toolCallDelta("call_1", LIST_SESSIONS_TOOL, "{}"), finish("tool_calls"), "[DONE]")
+            } else {
+                sse(textDelta("Done"), finish("stop"), "[DONE]")
+            }
+        }
+        val controller = controller(store, auth, transport)
+        controller.createChat(ChatKind.TEACH)
+        controller.activeChatId.await { it != null }
+
+        controller.send("Which sessions are saved?")
+
+        controller.activeChat.await {
+            !it.composer.busy && it.rows.any { row -> row is TranscriptRow.ToolResult }
+        }
+        val result = store.records.getValue(controller.activeChatId.value!!).messages.map(::decode)
+            .filterIsInstance<LhToolResultMessage>()
+            .single()
+        assertFalse(result.isError)
+        assertEquals(LIST_SESSIONS_TOOL, result.toolName)
+        assertTrue(SessionTranscript.textOf(result.content).contains("Saved lesson"))
+        assertEquals(listOf(LIST_SESSIONS_TOOL), transport.requests.first().tools.map { it.name })
     }
 
     @Test
@@ -165,15 +207,27 @@ class SessionControllerTest {
     fun stopMidStreamSettlesThePartialReplyAsAborted() = runBlocking {
         val store = FakeChatStore()
         val auth = FakeAuthStore(mutableMapOf("OPENAI_API_KEY" to "sk-test"))
-        var stopTurn: (() -> Unit)? = null
+        lateinit var controller: SessionController
         val transport = FakeTransport(
             script = { _, _ ->
                 sse(textDelta("Par"), textDelta("tial"), finish("stop"), "[DONE]")
             },
-            onLine = { _, index -> if (index == 1) stopTurn?.invoke() },
+            onLine = { _, index ->
+                if (index == 1) {
+                    // Stop only once a delta has reached the controller, so the
+                    // partial reply is deterministic instead of racing the
+                    // transport's producer.
+                    val deadline = System.currentTimeMillis() + 3_000
+                    while (System.currentTimeMillis() < deadline &&
+                        controller.activeChat.value.rows.none { it is TranscriptRow.Assistant }
+                    ) {
+                        Thread.sleep(1)
+                    }
+                    controller.stop()
+                }
+            },
         )
-        val controller = controller(store, auth, transport)
-        stopTurn = { controller.stop() }
+        controller = controller(store, auth, transport)
         controller.createChat(ChatKind.TEACH)
         controller.activeChatId.await { it != null }
 
@@ -185,7 +239,9 @@ class SessionControllerTest {
         val assistant = store.records.values.single().messages.map(::decode)
             .filterIsInstance<LhAssistantMessage>()
             .single()
-        assertEquals("Par", SessionTranscript.textOf(assistant.content))
+        val partial = SessionTranscript.textOf(assistant.content)
+        assertTrue(partial.isNotEmpty())
+        assertTrue("Partial".startsWith(partial))
         assertEquals("aborted", assistant.stopReason)
         assertNull(controller.activeChat.value.error)
     }

@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
                             searchFocusSignal = searchSignal,
                             folderState = folderState,
                             onToggleFolder = { folderHolder.toggleCollapsed(it) },
+                            onCreateFolder = { folderHolder.createFolder(it) },
                         )
                         Screen.CHAT -> ChatScreen(
                             state = chat,

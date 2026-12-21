@@ -1,5 +1,7 @@
 package com.learnharness.android.ui.screens
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.components.ChevronGlyph
+import com.learnharness.android.ui.components.FolderCreateDialog
 import com.learnharness.android.ui.components.LhPressable
 import com.learnharness.android.ui.components.LhText
 import com.learnharness.android.ui.components.LhTopBar
@@ -85,9 +88,11 @@ fun SessionListScreen(
     folderState: FolderState = FolderState(),
     /** A folder header was tapped: collapse or expand it. */
     onToggleFolder: (String) -> Unit = {},
+    onCreateFolder: (String) -> Boolean = { false },
 ) {
     val palette = lhPalette()
     val focusManager = LocalFocusManager.current
+    var showCreateFolder by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -115,6 +120,31 @@ fun SessionListScreen(
                 .fillMaxWidth()
                 .padding(horizontal = LhSpacing.x3),
         )
+
+        LhPressable(
+            onClick = { showCreateFolder = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LhSpacing.x3),
+            pressedColor = palette.accent,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
+            ) {
+                PlusGlyph(tint = palette.mutedForeground, dimension = 14.dp)
+                LhText(
+                    text = "New folder",
+                    style = uiStyle(
+                        LhType.xs,
+                        palette.mutedForeground,
+                        letterSpacing = LhTracking.wider,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
 
         if (state.error != null) {
             Spacer(Modifier.height(LhSpacing.x1))
@@ -194,6 +224,13 @@ fun SessionListScreen(
         // Creation lives in the floating chrome's plus button now. This
         // spacer keeps the last row clear of it.
         Spacer(Modifier.height(92.dp))
+        if (showCreateFolder) {
+            FolderCreateDialog(
+                onCreate = onCreateFolder,
+                onDismiss = { showCreateFolder = false },
+                existingNames = folderState.folders.map { it.name },
+            )
+        }
     }
 }
 
