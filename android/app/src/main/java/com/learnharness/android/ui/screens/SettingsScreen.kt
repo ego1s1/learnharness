@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,10 +32,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.components.GraphGlyph
 import com.learnharness.android.ui.components.KeyGlyph
@@ -121,14 +124,16 @@ fun SettingsScreen(
         )
         AnimatedContent(
             targetState = section,
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val forward = targetState != null
-                (fadeIn(spring()) + slideInHorizontally(spring()) { offset ->
+                val enter = fadeIn(spring()) + slideInHorizontally(spring()) { offset ->
                     if (forward) offset / 3 else -offset / 3
-                }) togetherWith
-                    (fadeOut(spring()) + slideOutHorizontally(spring()) { offset ->
-                        if (forward) -offset / 3 else offset / 3
-                    }) using SizeTransform(clip = false)
+                }
+                val exit = fadeOut(spring()) + slideOutHorizontally(spring()) { offset ->
+                    if (forward) -offset / 3 else offset / 3
+                }
+                enter togetherWith exit using SizeTransform(clip = true)
             },
             label = "settings-section",
         ) { current ->
@@ -315,6 +320,7 @@ private fun CategoryRow(
 ) {
     val palette = lhPalette()
     val shape = RoundedCornerShape(LhRadius.xl)
+    val tileShape = RoundedCornerShape(LhRadius.lg)
     LhPressable(
         onClick = onClick,
         modifier = Modifier
@@ -335,8 +341,9 @@ private fun CategoryRow(
             Box(
                 Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(LhRadius.lg))
-                    .background(palette.accent),
+                    .clip(tileShape)
+                    .background(palette.accent)
+                    .border(1.dp, palette.border.copy(alpha = 0.8f), tileShape),
                 contentAlignment = Alignment.Center,
             ) {
                 CategoryIcon(section = section, tint = palette.foreground)
@@ -347,17 +354,20 @@ private fun CategoryRow(
                     text = section.label,
                     style = headingStyle(LhType.lg, palette.foreground),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(LhSpacing.x1))
                 LhText(
                     text = section.detail,
                     style = uiStyle(LhType.sm, palette.mutedForeground),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.width(LhSpacing.x2))
             LhText(
                 text = "›",
-                style = uiStyle(LhType.xl, palette.mutedForeground),
+                style = uiStyle(LhType.lg, palette.mutedForeground),
             )
         }
     }
@@ -394,6 +404,7 @@ private fun AppearanceSettings(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x4),
     ) {
+        Spacer(Modifier.height(LhSpacing.x2))
         SectionLabel("TITLE FONT")
         TitleSerifFont.entries.forEach { option ->
             OptionRow(
@@ -463,7 +474,7 @@ private fun SectionLabel(text: String) {
             LhType.xs,
             palette.mutedForeground,
             FontWeight.Medium,
-            letterSpacing = LhTracking.wider,
+            letterSpacing = LhTracking.widest,
         ),
     )
     Spacer(Modifier.height(LhSpacing.x2))
@@ -481,49 +492,75 @@ private fun OptionRow(
 ) {
     val palette = lhPalette()
     val shape = RoundedCornerShape(LhRadius.lg)
+    val labelStyle = uiStyle(LhType.lg, palette.foreground, FontWeight.SemiBold)
     LhPressable(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = LhSpacing.x1)
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(shape)
-            .background(if (selected) palette.accent else palette.background)
-            .border(1.dp, if (selected) palette.border else palette.border.copy(alpha = 0.5f), shape),
+            .background(if (selected) palette.accent else Color.Transparent)
+            .border(
+                1.dp,
+                if (selected) {
+                    palette.foreground.copy(alpha = 0.35f)
+                } else {
+                    palette.border.copy(alpha = 0.45f)
+                },
+                shape,
+            ),
+        pressedColor = palette.accent,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(LhDimens.sessionRowMin)
-                .padding(horizontal = LhSpacing.x4),
+                .heightIn(min = LhDimens.sessionRowMin)
+                .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 LhText(
                     text = label,
-                    style = uiStyle(LhType.lg, palette.foreground, FontWeight.SemiBold)
-                        .copy(fontFamily = family ?: uiStyle(LhType.lg, palette.foreground).fontFamily),
+                    style = labelStyle.copy(fontFamily = family ?: labelStyle.fontFamily),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(LhSpacing.x1))
                 if (detail != null) {
-                    Spacer(Modifier.height(LhSpacing.x1))
                     LhText(
                         text = detail,
                         style = uiStyle(LhType.sm, palette.mutedForeground),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 } else {
-                    Spacer(Modifier.height(LhSpacing.x1))
                     LhText(
                         text = preview,
-                        style = uiStyle(LhType.base, palette.foreground)
-                            .copy(fontFamily = family ?: FontFamily.SansSerif),
+                        style = uiStyle(
+                            LhType.base,
+                            if (selected) palette.foreground else palette.mutedForeground,
+                        ).copy(fontFamily = family ?: labelStyle.fontFamily),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (selected) {
-                LhText(
-                    text = "✓",
-                    style = uiStyle(LhType.lg, palette.foreground, FontWeight.Bold),
-                )
+                Spacer(Modifier.width(LhSpacing.x3))
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(palette.foreground),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LhText(
+                        text = "✓",
+                        style = uiStyle(LhType.xs, palette.background, FontWeight.Bold),
+                    )
+                }
             }
         }
     }

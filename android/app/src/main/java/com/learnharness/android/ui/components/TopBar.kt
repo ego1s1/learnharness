@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.design.LhDimens
 import com.learnharness.android.ui.design.LhRadius
 import com.learnharness.android.ui.design.LhSpacing
@@ -57,21 +58,30 @@ fun LhTopBar(
                     shape = RoundedCornerShape(LhRadius.md),
                     pressedBackground = palette.accent,
                 ) {
-                    BackGlyph(tint = palette.foreground)
+                    BackGlyph(tint = palette.foreground, dimension = 18.dp)
                 }
             }
             if (!title.isNullOrBlank()) {
+                // Weight (not a fixed width) keeps the title the only thing
+                // that shrinks: the trailing controls stay pinned to the end
+                // and the single line ellipsizes instead of wrapping.
                 LhText(
                     text = title,
                     modifier = Modifier.weight(1f),
                     style = headingStyle(LhType.xl, palette.foreground).copy(letterSpacing = LhTracking.tight),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
                 )
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            trailing()
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
+                content = trailing,
+            )
         }
         LhDivider(color = palette.border)
     }

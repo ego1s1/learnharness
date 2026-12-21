@@ -76,19 +76,30 @@ fun TranscriptRowView(row: TranscriptRow, modifier: Modifier = Modifier) {
 @Composable
 private fun UserRow(row: TranscriptRow.User, modifier: Modifier) {
     val palette = lhPalette()
-    val bar = palette.mutedForeground.copy(alpha = 0.3f)
+    // The desktop's 1px `border-l-muted-foreground/30` reads as a faint edge on
+    // a phone, so the bar is thicker and brighter, and a hairline ring lifts
+    // the card off the page (card and background are one step apart).
+    val bar = palette.mutedForeground.copy(alpha = 0.5f)
+    val shape = RoundedCornerShape(LhRadius.md)
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .clip(shape)
             .background(palette.card)
+            .border(1.dp, palette.border.copy(alpha = 0.5f), shape)
             .drawBehind {
-                drawRect(color = bar, size = Size(6.dp.toPx(), size.height))
+                drawRect(color = bar, size = Size(3.dp.toPx(), size.height))
             },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                .padding(
+                    start = LhSpacing.x4,
+                    end = LhSpacing.x4,
+                    top = LhSpacing.x2,
+                    bottom = LhSpacing.x2,
+                ),
         ) {
             LhText(
                 text = "You",
@@ -99,14 +110,14 @@ private fun UserRow(row: TranscriptRow.User, modifier: Modifier) {
                     letterSpacing = LhTracking.wide,
                 ),
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(LhSpacing.x1))
             // Learner text is typed UI text, so sans. Serif is tutor prose only.
             LhText(
                 text = row.text,
                 style = uiStyle(LhType.lg, palette.foreground),
             )
             if (row.images.isNotEmpty() || row.imageCount > 0) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LhSpacing.x1))
                 SubmittedImages(images = row.images, imageCount = row.imageCount)
             }
         }
@@ -118,7 +129,7 @@ private fun UserRow(row: TranscriptRow.User, modifier: Modifier) {
 private fun AssistantRow(row: TranscriptRow.Assistant, modifier: Modifier) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LhSpacing.x2),
     ) {
         row.blocks.forEachIndexed { index, block ->
             when (block) {
@@ -135,7 +146,14 @@ private fun ThinkingBlockView(key: String, block: AssistantBlock.Thinking) {
     val palette = lhPalette()
     var expanded by rememberSaveable(key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        LhPressable(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+        // The whole 48dp line is the target; the rounded pressed fill makes the
+        // hit area visible on touch.
+        LhPressable(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(LhRadius.md),
+            pressedColor = palette.accent.copy(alpha = 0.5f),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -171,7 +189,11 @@ private fun ThinkingBlockView(key: String, block: AssistantBlock.Thinking) {
         if (expanded) {
             LhText(
                 text = block.text,
-                modifier = Modifier.padding(start = 18.dp, top = 4.dp),
+                modifier = Modifier.padding(
+                    start = 18.dp,
+                    top = LhSpacing.x1,
+                    bottom = LhSpacing.x1,
+                ),
                 style = uiStyle(LhType.sm, palette.mutedForeground),
             )
         }
@@ -192,13 +214,14 @@ private fun ToolResultRow(row: TranscriptRow.ToolResult, modifier: Modifier) {
         LhPressable(
             onClick = { expanded = !expanded },
             modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(LhRadius.md),
             pressedColor = palette.accent.copy(alpha = 0.6f),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = LhSpacing.x1),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
             ) {
@@ -245,7 +268,7 @@ private fun ToolResultRow(row: TranscriptRow.ToolResult, modifier: Modifier) {
 private fun ToolPayload(label: String, body: String, error: Boolean = false, maxHeight: Dp) {
     val palette = lhPalette()
     val shape = RoundedCornerShape(LhRadius.lg)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LhSpacing.x1)) {
         LhText(
             text = label.uppercase(),
             style = uiStyle(
@@ -255,6 +278,9 @@ private fun ToolPayload(label: String, body: String, error: Boolean = false, max
                 letterSpacing = LhTracking.wide,
             ),
         )
+        // Padding sits outside the scroll so the well's inset stays fixed
+        // while the payload scrolls. Mono is the xs rung with xs leading: the
+        // 16sp prose leading is too airy for code.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -262,12 +288,15 @@ private fun ToolPayload(label: String, body: String, error: Boolean = false, max
                 .clip(shape)
                 .background(palette.codeWell)
                 .border(1.dp, palette.border, shape)
-                .verticalScroll(rememberScrollState())
-                .padding(6.dp),
+                .padding(LhSpacing.x2)
+                .verticalScroll(rememberScrollState()),
         ) {
             LhText(
                 text = body,
-                style = monoStyle(if (error) palette.error else palette.mutedForeground),
+                style = monoStyle(
+                    if (error) palette.error else palette.mutedForeground,
+                    size = LhType.xs,
+                ).copy(lineHeight = LhType.xsLine),
             )
         }
     }
@@ -282,12 +311,12 @@ private fun MarkerRow(row: TranscriptRow.Marker, modifier: Modifier) {
         MarkerPresentation.CUT -> CutSeam(label, modifier)
         MarkerPresentation.NOTE -> LhText(
             text = label,
-            modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+            modifier = modifier.fillMaxWidth().padding(vertical = LhSpacing.x1),
             style = uiStyle(LhType.xs, palette.mutedForeground),
             textAlign = TextAlign.Center,
         )
         MarkerPresentation.NEXT -> Row(
-            modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+            modifier = modifier.fillMaxWidth().padding(vertical = LhSpacing.x1),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -359,8 +388,10 @@ private fun DottedRule(modifier: Modifier) {
 fun TranscriptSeamView(seam: TranscriptSeam, modifier: Modifier = Modifier) {
     when (seam) {
         TranscriptSeam.NONE -> Unit
-        TranscriptSeam.HALF -> Spacer(modifier.height(12.dp))
-        TranscriptSeam.FULL -> Spacer(modifier.height(24.dp))
+        // The rhythm is measured in transcript lines: half a line inside a run,
+        // a full line on a kind change.
+        TranscriptSeam.HALF -> Spacer(modifier.height(LhDimens.transcriptLine / 2))
+        TranscriptSeam.FULL -> Spacer(modifier.height(LhDimens.transcriptLine))
         TranscriptSeam.RULE -> Box(
             modifier = modifier.fillMaxWidth().height(LhDimens.transcriptSeam),
             contentAlignment = Alignment.Center,

@@ -1,8 +1,11 @@
 package com.learnharness.android.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,7 +103,7 @@ fun SettingsSections(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
-                style = uiStyle(LhType.xs, palette.error),
+                style = uiStyle(LhType.sm, palette.error),
             )
         }
         AgentSettingsSection(
@@ -267,7 +270,7 @@ private fun ProviderKeyRow(
 ) {
     val palette = lhPalette()
     var draft by remember(key.info.envVar, expanded) { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
         LhPressable(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -439,6 +442,7 @@ private fun SettingsRow(
                 style = uiStyle(LhType.base, palette.foreground),
             )
             if (hint != null) {
+                Spacer(Modifier.height(LhSpacing.x1))
                 LhText(
                     text = hint,
                     style = uiStyle(LhType.xs, palette.mutedForeground),
@@ -466,14 +470,19 @@ private fun SettingsToggleRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = LhDimens.chromeButton)
-                .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x1),
+                .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
         ) {
             Column(Modifier.weight(1f)) {
                 LhText(text = label, style = uiStyle(LhType.base, palette.foreground))
                 if (hint != null) {
-                    LhText(text = hint, style = uiStyle(LhType.xs, palette.mutedForeground))
+                    LhText(
+                        text = hint,
+                        style = uiStyle(LhType.xs, palette.mutedForeground),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             ToggleMark(checked)
@@ -488,8 +497,8 @@ private fun ToggleMark(checked: Boolean) {
     val pill = RoundedCornerShape(percent = 50)
     Row(
         modifier = Modifier
-            .width(36.dp)
-            .height(20.dp)
+            .width(40.dp)
+            .height(24.dp)
             .clip(pill)
             .background(if (checked) palette.foreground else palette.border)
             .padding(2.dp),
@@ -498,7 +507,7 @@ private fun ToggleMark(checked: Boolean) {
     ) {
         Box(
             Modifier
-                .size(16.dp)
+                .size(20.dp)
                 .clip(pill)
                 .background(if (checked) palette.background else palette.mutedForeground),
         )
@@ -512,16 +521,19 @@ private fun SettingsTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
     keyboardType: KeyboardType = KeyboardType.Text,
     onCommit: (() -> Unit)? = null,
 ) {
     val palette = lhPalette()
     val shape = RoundedCornerShape(LhRadius.md)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
+        interactionSource = interactionSource,
         singleLine = true,
         textStyle = uiStyle(LhType.base, palette.foreground),
         cursorBrush = SolidColor(palette.foreground),
@@ -532,15 +544,19 @@ private fun SettingsTextField(
                 modifier = Modifier
                     .clip(shape)
                     .background(palette.background)
-                    .border(1.dp, palette.border, shape)
+                    .border(
+                        1.dp,
+                        if (focused) palette.foreground.copy(alpha = 0.6f) else palette.border,
+                        shape,
+                    )
                     .heightIn(min = LhDimens.chromeButton)
-                    .padding(horizontal = LhSpacing.x3),
+                    .padding(horizontal = LhSpacing.x3, vertical = LhSpacing.x2),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
                     LhText(
                         text = placeholder,
-                        style = uiStyle(LhType.sm, palette.mutedForeground.copy(alpha = 0.6f)),
+                        style = uiStyle(LhType.sm, palette.mutedForeground.copy(alpha = 0.7f)),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -566,6 +582,7 @@ private fun SettingsTextAction(
         enabled = enabled,
         shape = shape,
         modifier = Modifier.border(1.dp, palette.border, shape),
+        pressedColor = palette.accent,
     ) {
         Box(
             modifier = Modifier
@@ -615,7 +632,7 @@ private fun SettingsChoiceRow(
                     modifier = Modifier
                         .clip(pill)
                         .background(if (isSelected) palette.foreground else Color.Transparent)
-                        .border(1.dp, palette.border, pill)
+                        .border(1.dp, if (isSelected) palette.foreground else palette.border, pill)
                         .heightIn(min = LhDimens.chromeButton)
                         .padding(horizontal = LhSpacing.x3),
                     contentAlignment = Alignment.Center,

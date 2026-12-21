@@ -36,17 +36,22 @@ import com.learnharness.android.ui.model.StreamingState
 fun StreamingRow(state: StreamingState, modifier: Modifier = Modifier) {
     val palette = lhPalette()
     Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 24.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = LhSpacing.x6)
+            .padding(vertical = LhSpacing.x1),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
     ) {
         BrailleSpinner(color = palette.foreground, label = state.label)
+        // Full-strength ink: the shimmer's alpha floor already dims it, and
+        // muted-on-muted at 35% is unreadable at an arm's length.
         ShimmerLabel(
             text = "${state.label.uppercase()}…",
-            color = palette.mutedForeground,
+            color = palette.foreground,
             style = uiStyle(
                 LhType.xs,
-                palette.mutedForeground,
+                palette.foreground,
                 weight = FontWeight.Medium,
                 letterSpacing = LhTracking.wide,
             ),
@@ -65,7 +70,7 @@ fun ErrorRow(error: ChatError, onRetry: () -> Unit, modifier: Modifier = Modifie
             .clip(shape)
             .background(palette.error.copy(alpha = 0.1f))
             .border(1.dp, palette.error.copy(alpha = 0.5f), shape)
-            .padding(horizontal = LhSpacing.x3, vertical = LhSpacing.x2),
+            .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LhSpacing.x3),
     ) {
@@ -77,13 +82,16 @@ fun ErrorRow(error: ChatError, onRetry: () -> Unit, modifier: Modifier = Modifie
         if (error.retryable) {
             LhPressable(
                 onClick = onRetry,
+                modifier = Modifier.heightIn(min = 48.dp),
                 shape = shape,
                 pressedColor = palette.accent,
             ) {
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .border(1.dp, palette.border, shape)
-                        .padding(horizontal = LhSpacing.x3, vertical = 6.dp),
+                        .padding(horizontal = LhSpacing.x3),
+                    contentAlignment = Alignment.Center,
                 ) {
                     LhText("Retry", style = uiStyle(LhType.sm, palette.foreground))
                 }

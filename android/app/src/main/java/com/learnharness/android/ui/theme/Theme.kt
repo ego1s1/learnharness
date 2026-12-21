@@ -20,6 +20,28 @@ import com.learnharness.android.R
  * This is the single theme entry point: user JSON themes from
  * src/core/themes.ts map onto [LearnharnessColors] in a later PR, so every
  * screen must read colors and type from here rather than from Material.
+ *
+ * Contrast, WCAG 2.2 relative luminance on sRGB (normal text needs 4.5:1):
+ *
+ * | pair                              | ratio |
+ * |-----------------------------------|-------|
+ * | foreground on background          | 14.76 |
+ * | mutedForeground on background     |  5.55 |
+ * | mutedForeground on muted (card)   |  5.13 |
+ * | mutedForeground on accent (hover) |  4.33 |
+ * | lhError on background             |  4.90 |
+ * | lhError on muted                  |  4.53 |
+ * | lhSuccess on background           |  8.08 |
+ * | lhWarning on background           |  8.58 |
+ *
+ * The accent row misses 4.5:1. Raising [mutedForeground] to #919191 would fix
+ * it (4.55:1) but changes the desktop Default preset, so it has to move with
+ * the default-token map in ThemeImport.kt and its pinned test, not here.
+ * [border] is a non-text hairline (1.86:1 on background), never glyphs or copy.
+ *
+ * Alpha reductions of a text colour are decorative only: 80% mutedForeground
+ * on background is 4.00:1, 60% is 2.80:1, 50% is 2.28:1. Anything that must be
+ * read uses the token at full strength.
  */
 @Immutable
 data class LearnharnessColors(
