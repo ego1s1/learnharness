@@ -1,0 +1,28 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://learnharness.local/schemas/auth.schema.json",
+	"title": "auth.json (provider keys)",
+	"description": "The flat {VAR: value} secret map. Source: src/store/auth.ts and config.ts:146-162. Ordinary reads project string values only; strict writes preserve every value they do not understand. On Android this file is replaced by Keystore ciphertext rows (DESIGN.md § 5) and is read only by the one-time importer.",
+	"type": "object",
+	"additionalProperties": { "$ref": "#/$defs/authValue" },
+	"properties": {
+		"LH_CUSTOM_STT_AUTH": { "$ref": "#/$defs/customSttAuth" },
+		"__learnharness_custom_provider_binding": { "type": "string" },
+		"LH_CUSTOM_PROVIDER_KEY": { "type": "string" }
+	},
+	"$defs": {
+		"authValue": {
+			"description": "A provider key (string) or a preserved unknown value. Reserved entries have their own schemas above.",
+			"type": ["string", "number", "boolean", "object", "array", "null"]
+		},
+		"customSttAuth": {
+			"type": "object",
+			"required": ["baseUrl", "key"],
+			"properties": {
+				"baseUrl": { "type": "string" },
+				"key": { "type": "string", "pattern": "^[!-~]{1,8192}$" }
+			},
+			"additionalProperties": false
+		}
+	}
+}

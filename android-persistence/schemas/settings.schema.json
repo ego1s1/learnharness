@@ -1,0 +1,209 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://learnharness.local/schemas/settings.schema.json",
+	"title": "User settings record (data/settings.json)",
+	"description": "The one delta-shaped settings record. Source: src/core/settings.ts:559-576 (the record) and the section interfaces named below. ABSENT keys resolve to FACTORY_SETTINGS; unknown TOP-LEVEL keys are preserved verbatim by the sanitizer. This schema documents structure for the migration reader. The sanitizer (src/core/settings.ts) remains the runtime authority: it clamps and drops invalid known values instead of throwing, so a document that fails this schema is still readable by the app.",
+	"type": "object",
+	"additionalProperties": true,
+	"properties": {
+		"version": { "type": "integer", "minimum": 1, "description": "Private schema counter (CURRENT_SETTINGS_VERSION = 1). Absence resolves to the current version; a newer value is preserved untouched." },
+		"general": { "$ref": "#/$defs/general" },
+		"dictation": { "$ref": "#/$defs/dictation" },
+		"claudeCode": { "$ref": "#/$defs/cliOptIn" },
+		"antigravity": { "$ref": "#/$defs/cliOptIn" },
+		"agent": { "$ref": "#/$defs/agent" },
+		"models": { "$ref": "#/$defs/models" },
+		"customProvider": { "$ref": "#/$defs/customProvider" },
+		"appearance": { "$ref": "#/$defs/appearance" },
+		"graph": { "$ref": "#/$defs/graph" },
+		"compaction": { "$ref": "#/$defs/compaction" }
+	},
+	"$defs": {
+		"modelRef": {
+			"type": "object",
+			"required": ["provider", "id"],
+			"properties": { "provider": { "type": "string" }, "id": { "type": "string" } },
+			"additionalProperties": true
+		},
+		"thinkingLevel": { "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
+		"general": {
+			"description": "src/core/settings.ts:349-352",
+			"type": "object",
+			"properties": { "autoUpdate": { "type": "boolean" } },
+			"additionalProperties": true
+		},
+		"dictation": {
+			"description": "src/core/settings.ts:355-362. Engine ids are enumerated in src/core/dictation.ts.",
+			"type": "object",
+			"properties": {
+				"engine": { "type": "string" },
+				"language": { "type": "string" },
+				"customBaseUrl": { "type": "string", "maxLength": 2048 },
+				"customModel": { "type": "string", "maxLength": 256 },
+				"groqModel": { "type": "string" }
+			},
+			"additionalProperties": true
+		},
+		"cliOptIn": {
+			"type": "object",
+			"properties": { "enabled": { "type": "boolean" } },
+			"additionalProperties": true,
+			"description": "Explicit app-wide opt-in; absent/invalid is off."
+		},
+		"roleModelOverride": {
+			"type": "object",
+			"properties": {
+				"model": { "$ref": "#/$defs/modelRef" },
+				"thinkingLevel": { "$ref": "#/$defs/thinkingLevel" }
+			},
+			"additionalProperties": true
+		},
+		"fileAccess": {
+			"type": "object",
+			"required": ["restricted", "folders"],
+			"properties": {
+				"restricted": { "type": "boolean" },
+				"folders": { "type": "array", "items": { "type": "string" } }
+			},
+			"additionalProperties": true,
+			"description": "Off when absent. Malformed policy must stay restricted, never default-unrestricted (src/store/settings.ts:34-49)."
+		},
+		"agent": {
+			"description": "src/core/settings.ts:375-410",
+			"type": "object",
+			"properties": {
+				"workerRequestConcurrency": { "type": "integer", "minimum": 1 },
+				"models": {
+					"type": "object",
+					"additionalProperties": { "$ref": "#/$defs/roleModelOverride" }
+				},
+				"tools": { "type": "object", "additionalProperties": { "type": "boolean" } },
+				"search": {
+					"type": "object",
+					"properties": { "engine": { "type": "string" } },
+					"additionalProperties": true
+				},
+				"graphTools": {
+					"type": "object",
+					"properties": { "enabled": { "type": "boolean" } },
+					"additionalProperties": true
+				},
+				"prompts": { "type": "object", "additionalProperties": { "type": "boolean" } },
+				"fileAccess": { "$ref": "#/$defs/fileAccess" }
+			},
+			"additionalProperties": true
+		},
+		"modelSlot": {
+			"description": "src/core/settings.ts:212-219",
+			"type": "object",
+			"properties": {
+				"cacheRetention": { "enum": ["none", "short", "long"] },
+				"model": { "$ref": "#/$defs/modelRef" },
+				"thinkingLevel": { "$ref": "#/$defs/thinkingLevel" }
+			},
+			"additionalProperties": true
+		},
+		"models": {
+			"description": "src/core/settings.ts:225-229. No factory model pins: absent slots refuse honestly.",
+			"type": "object",
+			"properties": {
+				"strong": { "$ref": "#/$defs/modelSlot" },
+				"cheap": { "$ref": "#/$defs/modelSlot" },
+				"vision": { "$ref": "#/$defs/modelSlot" }
+			},
+			"additionalProperties": true
+		},
+		"customModel": {
+			"type": "object",
+			"required": ["id"],
+			"properties": {
+				"id": { "type": "string" },
+				"image": { "type": "boolean" },
+				"reasoning": { "type": "boolean" },
+				"context": { "type": "integer", "minimum": 1 },
+				"maxTokens": { "type": "integer", "minimum": 1 }
+			},
+			"additionalProperties": true
+		},
+		"customModelOverride": {
+			"type": "object",
+			"properties": {
+				"context": { "type": "integer", "minimum": 1 },
+				"maxTokens": { "type": "integer", "minimum": 1 },
+				"reasoning": { "type": "boolean" }
+			},
+			"additionalProperties": true
+		},
+		"customProvider": {
+			"description": "src/core/settings.ts:273-291. Non-secret config only; the API key lives in the auth store.",
+			"type": "object",
+			"properties": {
+				"credentialBindingId": { "type": "string" },
+				"authMode": { "enum": ["keyless", "apiKey"] },
+				"baseUrl": { "type": "string" },
+				"models": { "type": "array", "items": { "$ref": "#/$defs/customModel" } },
+				"overrides": { "type": "object", "additionalProperties": { "$ref": "#/$defs/customModelOverride" } },
+				"manualModels": { "type": "array", "items": { "type": "string" } }
+			},
+			"additionalProperties": true
+		},
+		"appearance": {
+			"description": "src/core/settings.ts:436-472",
+			"type": "object",
+			"properties": {
+				"theme": { "type": "string" },
+				"background": { "type": ["string", "null"] },
+				"colors": {
+					"type": "object",
+					"propertyNames": { "enum": ["surface", "border", "text", "textMuted", "accent", "code", "error", "success", "warning"] },
+					"additionalProperties": { "type": ["string", "null"] }
+				},
+				"fontFamily": { "type": ["string", "null"] },
+				"proseFontSize": { "type": "integer", "minimum": 12, "maximum": 24 },
+				"codeLigatures": { "type": "boolean" },
+				"sessionNameSerif": { "type": "boolean" },
+				"compactSessionList": { "type": "boolean" },
+				"transcriptMaxWidth": { "type": "integer", "description": "Even rem steps 46..120; absent = Full. Sanitizer enforces the step." },
+				"adaptiveQuestions": { "type": "boolean" },
+				"mdRendering": {
+					"type": "object",
+					"properties": {
+						"headingWeight": { "type": "integer", "minimum": 100, "maximum": 900 },
+						"boldColor": { "type": ["string", "null"] },
+						"italicColor": { "type": ["string", "null"] }
+					},
+					"additionalProperties": true
+				},
+				"expandByDefault": {
+					"type": "object",
+					"properties": {
+						"userThinking": { "type": "boolean" },
+						"why": { "type": "boolean" },
+						"agentThinking": { "type": "boolean" }
+					},
+					"additionalProperties": true
+				}
+			},
+			"additionalProperties": true
+		},
+		"graph": {
+			"description": "src/core/settings.ts:495-534",
+			"type": "object",
+			"properties": {
+				"enabled": { "type": "boolean" },
+				"rendering": { "type": "boolean" },
+				"extractionChunkTokens": { "type": "integer", "minimum": 500, "description": "Floor 500; no ceiling by design." }
+			},
+			"additionalProperties": true
+		},
+		"compaction": {
+			"description": "src/core/settings.ts:550-555",
+			"type": "object",
+			"properties": {
+				"thresholdTokens": { "type": "integer", "minimum": 32000 },
+				"includeReasoning": { "type": "boolean" }
+			},
+			"additionalProperties": true
+		}
+	}
+}
