@@ -1,4 +1,0 @@
-# ninja log v5
-0	87	1797881326816162998	CMakeFiles/quickjs.dir/lh_jni.c.o	f53f608759a5403d
-0	1794	1797881328505795855	CMakeFiles/quickjs.dir/Users/priyanshu/git/learnharness/android-spike/quickjs/vendor/quickjs-amalgam.c.o	45d76a1dd55c3cc7
-1794	1833	1797881328559348667	/Users/priyanshu/git/learnharness/android/app/build/intermediates/cxx/Debug/83f4556b/obj/arm64-v8a/libquickjs.so	555bfbc1088170b1
