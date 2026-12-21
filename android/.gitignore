@@ -16,3 +16,5 @@ captures/
 
 # macOS
 .DS_Store
+
+keystore.properties
