@@ -34,7 +34,7 @@ import com.learnharness.android.ui.design.uiStyle
 import dev.learnharness.android.session.GraphChainSummary
 import dev.learnharness.android.session.GraphLayout
 import dev.learnharness.android.session.GraphNodeSummary
-import dev.learnharness.android.session.graphLayout
+import dev.learnharness.android.session.graphForceLayout
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -68,7 +68,7 @@ fun GraphCanvas(
     selectedNodeId: String? = null,
 ) {
     val palette = lhPalette()
-    val layout = remember(nodes, chains) { graphLayout(nodes, chains) }
+    val layout = remember(nodes, chains) { graphForceLayout(nodes, chains) }
     val members = remember(nodes, chains) {
         val byId = LinkedHashMap<String, GraphNodeSummary>()
         for (node in nodes) byId.putIfAbsent(node.id, node)
