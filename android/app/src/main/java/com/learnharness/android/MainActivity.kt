@@ -23,11 +23,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.learnharness.android.ui.components.FloatingChrome
-import com.learnharness.android.ui.preview.sampleChatState
-import com.learnharness.android.ui.preview.sampleSessionListState
 import com.learnharness.android.ui.screens.ChatScreen
 import com.learnharness.android.ui.screens.SessionListScreen
 import com.learnharness.android.ui.screens.SettingsScreen
@@ -40,10 +40,17 @@ import com.learnharness.android.ui.theme.LearnharnessTypography
 import com.learnharness.android.ui.theme.monetColors
 import com.learnharness.android.ui.theme.systemMonetColors
 import com.learnharness.android.ui.theme.wallpaperSeedColor
+import dev.learnharness.android.persistence.KeystoreAuthStore
+import dev.learnharness.android.persistence.LearnharnessDatabase
+import dev.learnharness.android.persistence.RoomChatStore
+import dev.learnharness.android.session.SessionController
+import learnharness.contracts.ChatKind
+import learnharness.providers.openai.OkHttpTransport
+import okhttp3.OkHttpClient
 
 private enum class Screen { LIST, CHAT, SETTINGS }
 
-// Temporary host: sample states until the session layer lands (PR-5 wiring).
+// Host: the session layer over Room and the provider transport.
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,8 +79,20 @@ class MainActivity : ComponentActivity() {
                 typography = LearnharnessTypography(fonts = fontChoices),
             ) {
                 var screen by remember { mutableStateOf(Screen.LIST) }
-                var sessionList by remember { mutableStateOf(sampleSessionListState()) }
-                var chat by remember { mutableStateOf(sampleChatState()) }
+                val controller = remember {
+                    val db = LearnharnessDatabase.open(this@MainActivity)
+                    val chatStore = RoomChatStore(db)
+                    SessionController(
+                        chatStore = chatStore,
+                        summaries = { chatStore.listChats() },
+                        authStore = KeystoreAuthStore(db),
+                        transport = OkHttpTransport(client = OkHttpClient()),
+                        defaultModel = "gpt-4o-mini",
+                    )
+                }
+                LaunchedEffect(controller) { controller.load() }
+                val sessionList by controller.listState.collectAsState()
+                val chat by controller.activeChat.collectAsState()
                 var searchSignal by remember { mutableStateOf(0) }
                 BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
                 Box(Modifier.fillMaxSize()) {
@@ -111,23 +130,21 @@ class MainActivity : ComponentActivity() {
                         )
                         Screen.LIST -> SessionListScreen(
                             state = sessionList,
-                            onNewTeachingSession = { screen = Screen.CHAT },
-                            onNewPracticeSession = { screen = Screen.CHAT },
-                            onOpenSession = { screen = Screen.CHAT },
-                            onQueryChange = { sessionList = sessionList.copy(query = it) },
-                            onKindFilterChange = { sessionList = sessionList.copy(kindFilter = it) },
+                            onNewTeachingSession = { controller.createChat(ChatKind.TEACH); screen = Screen.CHAT },
+                            onNewPracticeSession = { controller.createChat(ChatKind.PRACTICE); screen = Screen.CHAT },
+                            onOpenSession = { controller.openChat(it); screen = Screen.CHAT },
+                            onQueryChange = { controller.setQuery(it) },
+                            onKindFilterChange = { controller.setKindFilter(it) },
                             onOpenSettings = { screen = Screen.SETTINGS },
                             searchFocusSignal = searchSignal,
                         )
                         Screen.CHAT -> ChatScreen(
                             state = chat,
                             onBack = { screen = Screen.LIST },
-                            onRetry = {},
-                            onComposerValueChange = {
-                                chat = chat.copy(composer = chat.composer.copy(value = it))
-                            },
-                            onSend = { chat = chat.copy(streaming = null) },
-                            onStop = { chat = chat.copy(streaming = null) },
+                            onRetry = { controller.retry() },
+                            onComposerValueChange = { controller.updateComposer(it) },
+                            onSend = { controller.send(chat.composer.value) },
+                            onStop = { controller.stop() },
                             onAttach = {},
                             onRemoveAttachment = {},
                         )
