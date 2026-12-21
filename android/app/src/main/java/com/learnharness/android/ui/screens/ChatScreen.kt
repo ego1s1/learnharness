@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -20,7 +22,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
+import com.learnharness.android.ui.components.LhPressable
+import com.learnharness.android.ui.components.QuestionDock
 import com.learnharness.android.ui.components.ChatComposer
 import com.learnharness.android.ui.components.ErrorRow
 import com.learnharness.android.ui.components.LhText
@@ -67,6 +72,8 @@ fun ChatScreen(
     onStop: () -> Unit,
     onAttach: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
+    onOpenModelPicker: () -> Unit = {},
+    onAnswerQuestion: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
@@ -95,7 +102,10 @@ fun ChatScreen(
                 onBack = onBack,
                 title = state.title,
                 trailing = {
-                    if (state.title.isNotBlank()) PhaseChip(state.phase)
+                    if (state.title.isNotBlank()) {
+                        PhaseChip(state.phase)
+                        ModelButton(onClick = onOpenModelPicker)
+                    }
                 },
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -123,6 +133,22 @@ fun ChatScreen(
                             }
                         }
                     }
+                }
+            }
+            val pending = remember(state.rows) {
+                dev.learnharness.android.session.pendingQuestionIn(state.rows)
+            }
+            if (pending != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
+                ) {
+                    QuestionDock(
+                        question = pending,
+                        streaming = state.streaming != null,
+                        onAnswer = onAnswerQuestion,
+                    )
                 }
             }
             Box(
@@ -216,4 +242,27 @@ private fun chatItems(state: ChatScreenState): List<ChatItem> = buildList {
     state.rows.forEach { add(ChatItem.Message(it)) }
     state.streaming?.let { add(ChatItem.Stream(it)) }
     state.error?.let { add(ChatItem.Failure(it)) }
+}
+
+
+@Composable
+private fun ModelButton(onClick: () -> Unit) {
+    val palette = lhPalette()
+    LhPressable(
+        onClick = onClick,
+        modifier = Modifier.padding(start = LhSpacing.x2),
+        shape = RoundedCornerShape(percent = 50),
+        pressedColor = palette.accent,
+    ) {
+        Box(
+            Modifier.height(48.dp).padding(horizontal = LhSpacing.x3),
+            contentAlignment = Alignment.Center,
+        ) {
+            LhText(
+                text = "Model",
+                style = uiStyle(LhType.sm, palette.mutedForeground),
+                maxLines = 1,
+            )
+        }
+    }
 }
