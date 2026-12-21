@@ -1,0 +1,73 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://learnharness.local/schemas/graph-ledgers.schema.json",
+	"title": "Graph ledger line (data/graph/*.jsonl)",
+	"description": "One line of nodes.jsonl, chains.jsonl, sessions.jsonl or coverage.jsonl. Source: src/core/contracts/graph.ts:37-156 and the strict guards in src/store/graph.ts:88-128. Lines that fail a branch are skipped by the reader, never guessed at. Duplicate node ids and repeated chain assertions are valid: the ledgers are append logs and merging happens at read time (src/store/graph.ts:2-16).",
+	"oneOf": [
+		{ "$ref": "#/$defs/graphNodeLine" },
+		{ "$ref": "#/$defs/graphChainLine" },
+		{ "$ref": "#/$defs/sessionCheckpointLine" },
+		{ "$ref": "#/$defs/coverageEntryLine" }
+	],
+	"$defs": {
+		"isoTimestamp": { "type": "string", "format": "date-time" },
+		"provenancePoint": {
+			"type": "object",
+			"required": ["chatId", "messageId"],
+			"properties": {
+				"chatId": { "type": "string", "description": "A chat id or a notes source id (src_...)." },
+				"messageId": { "type": "string", "description": "Empty for chat-level or imported-file provenance." }
+			},
+			"additionalProperties": true
+		},
+		"graphNodeLine": {
+			"description": "nodes.jsonl: the first line for an id defines it; later lines are link-appends whose aliases/provenance join at read.",
+			"type": "object",
+			"required": ["id", "name", "statement", "aliases", "createdAt", "provenance"],
+			"properties": {
+				"id": { "type": "string" },
+				"name": { "type": "string" },
+				"statement": { "type": "string" },
+				"aliases": { "type": "array", "items": { "type": "string" } },
+				"createdAt": { "$ref": "#/$defs/isoTimestamp" },
+				"provenance": { "type": "array", "items": { "$ref": "#/$defs/provenancePoint" } }
+			},
+			"additionalProperties": true
+		},
+		"graphChainLine": {
+			"description": "chains.jsonl: one assertion. Readers merge by (premises, conclusion), unioning provenance; the first line's id is the identity.",
+			"type": "object",
+			"required": ["id", "premises", "conclusion", "provenance", "createdAt"],
+			"properties": {
+				"id": { "type": "string" },
+				"premises": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+				"conclusion": { "type": "string" },
+				"provenance": { "type": "array", "items": { "$ref": "#/$defs/provenancePoint" } },
+				"createdAt": { "$ref": "#/$defs/isoTimestamp" }
+			},
+			"additionalProperties": true
+		},
+		"sessionCheckpointLine": {
+			"description": "sessions.jsonl: the extraction checkpoint, one line per folded chat.",
+			"type": "object",
+			"required": ["chatId", "foldedAt"],
+			"properties": {
+				"chatId": { "type": "string" },
+				"foldedAt": { "$ref": "#/$defs/isoTimestamp" }
+			},
+			"additionalProperties": true
+		},
+		"coverageEntryLine": {
+			"description": "coverage.jsonl: message-granular extraction coverage.",
+			"type": "object",
+			"required": ["chatId", "fp", "tokens", "foldedAt"],
+			"properties": {
+				"chatId": { "type": "string" },
+				"fp": { "type": "string", "description": "sha256 of the message's view lines." },
+				"tokens": { "type": "number", "minimum": 0 },
+				"foldedAt": { "$ref": "#/$defs/isoTimestamp" }
+			},
+			"additionalProperties": true
+		}
+	}
+}

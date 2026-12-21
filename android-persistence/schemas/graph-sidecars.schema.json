@@ -1,0 +1,112 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://learnharness.local/schemas/graph-sidecars.schema.json",
+	"title": "Graph sidecar files (data/graph/*.json)",
+	"description": "The non-ledger files beside the graph JSONL ledgers: sources.json, positions.json, format.json, render-settings.json and source-organization.json. Sources: config.ts:76-100, src/store/graph.ts:236-318, src/store/graph-format.ts, src/store/source-organization.ts, src/core/source-organization.ts.",
+	"oneOf": [
+		{ "$ref": "#/$defs/sourcesFile" },
+		{ "$ref": "#/$defs/positionsFile" },
+		{ "$ref": "#/$defs/formatFile" },
+		{ "$ref": "#/$defs/renderSettingsFile" },
+		{ "$ref": "#/$defs/sourceOrganizationFile" }
+	],
+	"$defs": {
+		"isoTimestamp": { "type": "string", "format": "date-time" },
+		"sourcesFile": {
+			"description": "sources.json: {srcId: NotesSource}. A map, not a ledger; read-modify-write like a chat file. The key and the record's id are not validated against each other by the reader.",
+			"type": "object",
+			"additionalProperties": { "$ref": "#/$defs/notesSource" }
+		},
+		"notesSource": {
+			"type": "object",
+			"required": ["id", "filePath", "importedAt"],
+			"properties": {
+				"id": { "type": "string" },
+				"filePath": { "type": "string" },
+				"importedAt": { "$ref": "#/$defs/isoTimestamp" },
+				"contentFp": { "type": "string", "description": "Legacy; accepted on read, ignored, never written by new imports." },
+				"extractions": {
+					"type": "array",
+					"items": { "type": "object", "additionalProperties": true },
+					"description": "ExtractionRunUsage entries (see chat-record.schema.json#/$defs/extractionRunUsage); idempotent per startedAt."
+				}
+			},
+			"additionalProperties": true
+		},
+		"position": {
+			"type": "object",
+			"required": ["x", "y"],
+			"properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+			"additionalProperties": true
+		},
+		"positionsFile": {
+			"description": "positions.json: the layout ledger. Rebuildable, so it is deliberately unversioned (config.ts:95-100).",
+			"type": "object",
+			"required": ["positions"],
+			"properties": {
+				"positions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/position" } },
+				"updatedAt": { "$ref": "#/$defs/isoTimestamp" }
+			},
+			"additionalProperties": true
+		},
+		"formatFile": {
+			"description": "format.json: one version for the whole graph family. Absent = lazy v1; a value newer than the app refuses reads (src/store/graph-format.ts:42-52).",
+			"type": "object",
+			"required": ["version"],
+			"properties": { "version": { "type": "integer", "minimum": 1 } },
+			"additionalProperties": true
+		},
+		"renderSettingsFile": {
+			"description": "render-settings.json: presentation-only graph controls (src/core/render-settings.ts). Unknown keys pass through.",
+			"type": "object",
+			"properties": {
+				"sizeUnits": { "type": "string" },
+				"nodeSize": { "type": "number" },
+				"edgeWidth": { "type": "number" },
+				"arrowLength": { "type": "number" },
+				"labelZoom": { "type": "number" },
+				"labelSize": { "type": "number" },
+				"clusterLabels": { "type": "boolean" },
+				"clusterLabelSize": { "type": "number" },
+				"regions": { "type": "object", "additionalProperties": true },
+				"physics": { "type": "object", "additionalProperties": true }
+			},
+			"additionalProperties": true
+		},
+		"sourceOrganizationFile": {
+			"description": "source-organization.json: presentation-only folder placement of sources (src/core/source-organization.ts). Invalid or newer data is refused, never overwritten.",
+			"type": "object",
+			"required": ["version", "folders", "placements"],
+			"properties": {
+				"version": { "const": 1 },
+				"folders": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": ["id", "name", "parentId", "createdAt"],
+						"properties": {
+							"id": { "type": "string", "minLength": 1 },
+							"name": { "type": "string", "minLength": 1 },
+							"parentId": { "type": ["string", "null"] },
+							"createdAt": { "type": "string" },
+							"importPath": { "type": "string" }
+						},
+						"additionalProperties": true
+					}
+				},
+				"placements": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"folderId": { "type": ["string", "null"] },
+							"name": { "type": "string" }
+						},
+						"additionalProperties": true
+					}
+				}
+			},
+			"additionalProperties": true
+		}
+	}
+}

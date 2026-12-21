@@ -1,0 +1,80 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://learnharness.local/schemas/job-record.schema.json",
+	"title": "Job record (data/jobs/<id>.json)",
+	"description": "One background sub-agent job. Source: src/core/contracts/jobs.ts:16-90 and the fs adapter src/store/jobs.ts. Identity fields are immutable once created.",
+	"type": "object",
+	"required": ["id", "kind", "chatId", "toolCallId", "status", "activity", "createdAt", "updatedAt"],
+	"additionalProperties": true,
+	"properties": {
+		"id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+		"kind": { "enum": ["research", "demo", "visual", "pdf", "plugin"] },
+		"chatId": { "type": "string" },
+		"toolCallId": { "type": "string" },
+		"input": { "description": "Dispatch-time arguments; any JSON value." },
+		"delivery": {
+			"type": "object",
+			"required": ["kind", "status"],
+			"properties": {
+				"kind": { "enum": ["result", "abort", "failure"] },
+				"status": { "enum": ["pending", "delivered"] }
+			},
+			"additionalProperties": true,
+			"description": "Session-owned delivery, independent of the worker's outcome. Absent on legacy records."
+		},
+		"status": { "enum": ["running", "done", "error"] },
+		"activity": { "type": "string" },
+		"createdAt": { "$ref": "#/$defs/isoTimestamp" },
+		"updatedAt": { "$ref": "#/$defs/isoTimestamp" },
+		"result": { "description": "Steer-artifact payload; any JSON value." },
+		"error": { "type": "string" },
+		"usage": { "$ref": "#/$defs/jobUsage" },
+		"plugin": { "$ref": "#/$defs/pluginJobMetadata" }
+	},
+	"$defs": {
+		"isoTimestamp": { "type": "string", "format": "date-time" },
+		"callUsage": {
+			"type": "object",
+			"properties": {
+				"inputTokens": { "type": "number" },
+				"outputTokens": { "type": "number" },
+				"cacheReadTokens": { "type": "number" },
+				"cacheWriteTokens": { "type": "number" },
+				"cacheWrite1hTokens": { "type": "number" },
+				"reasoningTokens": { "type": "number" }
+			},
+			"additionalProperties": true
+		},
+		"jobUsage": {
+			"type": "object",
+			"required": ["model", "steps"],
+			"properties": {
+				"model": { "type": "string" },
+				"inputTokens": { "type": "number" },
+				"outputTokens": { "type": "number" },
+				"cacheReadTokens": { "type": "number" },
+				"cacheWriteTokens": { "type": "number" },
+				"reasoningTokens": { "type": "number" },
+				"cacheWrite1hTokens": { "type": "number" },
+				"calls": { "type": "array", "items": { "$ref": "#/$defs/callUsage" } },
+				"steps": { "type": "integer", "minimum": 0 },
+				"lastStep": { "$ref": "#/$defs/callUsage" }
+			},
+			"additionalProperties": true
+		},
+		"pluginJobMetadata": {
+			"type": "object",
+			"required": ["pluginId", "toolName", "workerId", "requestId"],
+			"properties": {
+				"pluginId": { "type": "string" },
+				"toolName": { "type": "string" },
+				"workerId": { "type": "string" },
+				"requestId": { "type": "string" },
+				"taskId": { "type": "string" },
+				"input": {},
+				"label": { "type": "string" }
+			},
+			"additionalProperties": true
+		}
+	}
+}

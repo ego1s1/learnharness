@@ -1,0 +1,35 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://learnharness.local/schemas/theme-file.schema.json",
+	"title": "Custom theme file (data/themes/<id>.json)",
+	"description": "An imported theme. Source: src/core/themes.ts:23-75. The id is the file name and must pass isThemeId and not be a builtin id.",
+	"type": "object",
+	"required": ["name", "mode", "colors"],
+	"additionalProperties": false,
+	"properties": {
+		"name": { "type": "string" },
+		"mode": { "enum": ["dark", "light"] },
+		"colors": {
+			"type": "object",
+			"required": ["background", "accent", "surface", "bold", "border", "italic", "text", "code", "textMuted", "error", "success", "warning"],
+			"additionalProperties": false,
+			"properties": {
+				"background": { "$ref": "#/$defs/hex" },
+				"accent": { "$ref": "#/$defs/hex" },
+				"surface": { "$ref": "#/$defs/hex" },
+				"bold": { "$ref": "#/$defs/hex" },
+				"border": { "$ref": "#/$defs/hex" },
+				"italic": { "$ref": "#/$defs/hex" },
+				"text": { "$ref": "#/$defs/hex" },
+				"code": { "$ref": "#/$defs/hex" },
+				"textMuted": { "$ref": "#/$defs/hex" },
+				"error": { "$ref": "#/$defs/hex" },
+				"success": { "$ref": "#/$defs/hex" },
+				"warning": { "$ref": "#/$defs/hex" }
+			}
+		}
+	},
+	"$defs": {
+		"hex": { "type": "string", "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
+	}
+}

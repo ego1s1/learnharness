@@ -1,0 +1,240 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://learnharness.local/schemas/chat-record.schema.json",
+	"title": "Chat record (data/chats/<id>.json)",
+	"description": "One persisted native session. Source: src/core/contracts/chat.ts:24-54, src/core/native-messages.ts:74-119, src/core/antigravity-resume.ts:6-38. The schema is structural documentation for the migration reader; the TS store remains the runtime authority. Unknown properties are allowed on purpose: readers keep what they do not understand. The file name must be <id>.json with id matching ^[A-Za-z0-9_-]+$ (src/store/chats.ts:24-27).",
+	"type": "object",
+	"required": ["id", "title", "createdAt", "updatedAt", "messages"],
+	"additionalProperties": true,
+	"properties": {
+		"id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+		"title": { "type": "string" },
+		"createdAt": { "$ref": "#/$defs/isoTimestamp" },
+		"updatedAt": { "$ref": "#/$defs/isoTimestamp" },
+		"kind": { "enum": ["teach", "practice"], "description": "Absent reads as teach." },
+		"version": { "type": "integer", "minimum": 1, "maximum": 2, "description": "CURRENT_CHAT_VERSION is 2; absence denotes version 1. A record stamped newer is refused, never rewritten." },
+		"messages": { "type": "array", "items": { "$ref": "#/$defs/lhMessage" } },
+		"settings": { "$ref": "#/$defs/chatSettings" },
+		"tree": { "$ref": "#/$defs/planTree" },
+		"turns": { "type": "array", "items": { "$ref": "#/$defs/turnUsage" } },
+		"extractions": { "type": "array", "items": { "$ref": "#/$defs/extractionRunUsage" } },
+		"imageSnapshots": { "type": "object", "additionalProperties": { "$ref": "#/$defs/imageSnapshot" } },
+		"sideChats": { "type": "array", "items": { "$ref": "#/$defs/storedSideChatThread" } },
+		"antigravityResume": { "$ref": "#/$defs/antigravityResume" }
+	},
+	"$defs": {
+		"isoTimestamp": {
+			"type": "string",
+			"format": "date-time",
+			"description": "ISO-8601 string. The app compares these lexicographically (localeCompare), not as parsed dates."
+		},
+		"modelRef": {
+			"type": "object",
+			"required": ["provider", "id"],
+			"properties": { "provider": { "type": "string" }, "id": { "type": "string" } },
+			"additionalProperties": true
+		},
+		"thinkingLevel": { "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
+		"chatSettings": {
+			"type": "object",
+			"properties": {
+				"model": { "$ref": "#/$defs/modelRef" },
+				"thinkingLevel": { "$ref": "#/$defs/thinkingLevel" }
+			},
+			"additionalProperties": true
+		},
+		"planTree": {
+			"type": "object",
+			"additionalProperties": true,
+			"description": "PlanTree (src/core/contracts/plan.ts). Persistence treats it as opaque JSON."
+		},
+		"callUsage": {
+			"type": "object",
+			"description": "CallUsage (src/core/contracts/chat.ts:166-179). Fields are number|undefined in TS, so absence is legal and means 'not reported'; never read an absent field as zero.",
+			"properties": {
+				"inputTokens": { "type": "number" },
+				"outputTokens": { "type": "number" },
+				"cacheReadTokens": { "type": "number" },
+				"cacheWriteTokens": { "type": "number" },
+				"cacheWrite1hTokens": { "type": "number" },
+				"reasoningTokens": { "type": "number" }
+			},
+			"additionalProperties": true
+		},
+		"turnUsage": {
+			"type": "object",
+			"required": ["id", "messageId", "at", "model", "steps"],
+			"properties": {
+				"id": { "type": "string", "description": "The append-only log's idempotency key." },
+				"messageId": { "type": "string" },
+				"at": { "$ref": "#/$defs/isoTimestamp" },
+				"model": { "type": "string", "description": "provider:id" },
+				"steps": { "type": "array", "items": { "$ref": "#/$defs/callUsage" } }
+			},
+			"additionalProperties": true
+		},
+		"emissionStats": {
+			"type": "object",
+			"required": ["nodes"],
+			"properties": {
+				"nodes": { "type": "integer", "minimum": 0 },
+				"chains": { "type": "integer", "minimum": 0 },
+				"droppedChains": { "type": "integer", "minimum": 0 }
+			},
+			"additionalProperties": true
+		},
+		"extractionStageUsage": {
+			"type": "object",
+			"required": ["model", "steps"],
+			"properties": {
+				"model": { "type": "string" },
+				"steps": { "type": "array", "items": { "$ref": "#/$defs/callUsage" } }
+			},
+			"additionalProperties": true
+		},
+		"extractionRunUsage": {
+			"type": "object",
+			"required": ["startedAt", "at", "durationMs", "stages"],
+			"properties": {
+				"startedAt": { "type": "integer", "description": "ms epoch; the idempotency key." },
+				"at": { "$ref": "#/$defs/isoTimestamp" },
+				"durationMs": { "type": "number", "minimum": 0 },
+				"stats": { "$ref": "#/$defs/emissionStats" },
+				"stages": {
+					"type": "object",
+					"required": ["extractor", "auditor"],
+					"properties": {
+						"extractor": { "$ref": "#/$defs/extractionStageUsage" },
+						"auditor": { "$ref": "#/$defs/extractionStageUsage" }
+					},
+					"additionalProperties": true
+				}
+			},
+			"additionalProperties": true
+		},
+		"imageSnapshot": {
+			"type": "object",
+			"required": ["mimeType", "data", "width", "height"],
+			"properties": {
+				"mimeType": { "enum": ["image/png", "image/jpeg"] },
+				"data": { "type": "string", "contentEncoding": "base64" },
+				"width": { "type": "integer", "minimum": 1 },
+				"height": { "type": "integer", "minimum": 1 }
+			},
+			"additionalProperties": true,
+			"description": "Keyed by the sha256 hex of the decoded bytes (src/store/chats.ts:280-292)."
+		},
+		"sideChatAnchor": {
+			"type": "object",
+			"required": ["messageId", "partId", "blockIndex", "blockText"],
+			"properties": {
+				"messageId": { "type": "string" },
+				"partId": { "type": "string" },
+				"blockIndex": { "type": "integer", "minimum": 0 },
+				"blockText": { "type": "string" }
+			},
+			"additionalProperties": true
+		},
+		"sideChatMessage": {
+			"type": "object",
+			"required": ["id", "role", "text", "at"],
+			"properties": {
+				"id": { "type": "string" },
+				"role": { "enum": ["user", "assistant"] },
+				"text": { "type": "string" },
+				"quotes": { "type": "array", "items": { "type": "string" } },
+				"quoteCitations": { "type": "array", "items": { "type": "string" } },
+				"at": { "$ref": "#/$defs/isoTimestamp" },
+				"model": { "type": "string" },
+				"requestId": { "type": "string" },
+				"stopped": { "type": "boolean" },
+				"pending": { "type": "boolean" },
+				"error": { "type": "string" }
+			},
+			"additionalProperties": true
+		},
+		"sideChatThread": {
+			"type": "object",
+			"required": ["id", "anchor", "open", "createdAt", "messages"],
+			"properties": {
+				"id": { "type": "string" },
+				"anchor": { "$ref": "#/$defs/sideChatAnchor" },
+				"open": { "type": "boolean" },
+				"createdAt": { "$ref": "#/$defs/isoTimestamp" },
+				"messages": { "type": "array", "items": { "$ref": "#/$defs/sideChatMessage" } },
+				"contextSnapshot": { "type": "array", "items": { "$ref": "#/$defs/sideChatMessage" } }
+			},
+			"additionalProperties": true
+		},
+		"storedSideChatThread": {
+			"allOf": [
+				{ "$ref": "#/$defs/sideChatThread" },
+				{
+					"type": "object",
+					"properties": { "antigravityResume": { "$ref": "#/$defs/antigravityResume" } }
+				}
+			]
+		},
+		"antigravityResume": {
+			"type": "object",
+			"required": ["sessionId", "messageCount", "fingerprint"],
+			"properties": {
+				"sessionId": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
+				"messageCount": { "type": "integer", "minimum": 1 },
+				"fingerprint": { "type": "string", "pattern": "^(?:v[34]:[a-f0-9]{64}:[a-f0-9]{64}:)?[a-f0-9]{64}$" }
+			},
+			"additionalProperties": true,
+			"description": "Private native resume cache; never part of a public thread (src/core/antigravity-resume.ts:29-38)."
+		},
+		"lhMessage": {
+			"type": "object",
+			"required": ["id", "role", "timestamp"],
+			"additionalProperties": true,
+			"description": "A native pi message (or the app's marker) plus the record id (src/core/native-messages.ts:74-119). Content shapes belong to pi; persistence treats them as opaque.",
+			"properties": {
+				"id": { "type": "string" },
+				"role": { "enum": ["user", "assistant", "toolResult", "custom"] },
+				"timestamp": { "type": "number" },
+				"content": {
+					"description": "string or an array of pi content parts",
+					"type": ["string", "array", "object", "null"]
+				},
+				"customType": {
+					"enum": [
+						"graph-context", "probe-handoff", "subagent-steer", "subagent-abort", "plan-block",
+						"practice-thinking", "plugin-problem-submission", "practice-next", "problem-dismissed",
+						"compaction", "side-question", "side-question-told"
+					]
+				},
+				"display": { "type": "boolean" },
+				"details": {},
+				"api": { "type": "string" },
+				"provider": { "type": "string" },
+				"model": { "type": "string" },
+				"usage": { "type": "object", "additionalProperties": true },
+				"stopReason": { "type": "string", "description": "pi-ai values observed: stop, length, toolUse, error, aborted." },
+				"toolCallId": { "type": "string" },
+				"toolName": { "type": "string" },
+				"isError": { "type": "boolean" },
+				"cliContextWindow": { "type": "number" },
+				"cliContextUsed": { "type": "number" },
+				"lhQuestions": { "type": "object", "additionalProperties": true },
+				"lhQuestionOccurrence": { "type": "object", "additionalProperties": true }
+			},
+			"allOf": [
+				{
+					"if": { "properties": { "role": { "const": "assistant" } }, "required": ["role"] },
+					"then": { "required": ["api", "provider", "model", "usage", "stopReason"] }
+				},
+				{
+					"if": { "properties": { "role": { "const": "toolResult" } }, "required": ["role"] },
+					"then": { "required": ["toolCallId", "toolName", "isError"] }
+				},
+				{
+					"if": { "properties": { "role": { "const": "custom" } }, "required": ["role"] },
+					"then": { "required": ["customType", "content", "display", "details"] }
+				}
+			]
+		}
+	}
+}
