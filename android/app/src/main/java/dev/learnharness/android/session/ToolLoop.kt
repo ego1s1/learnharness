@@ -68,10 +68,9 @@ data class ToolLoopResult(
  * Everything is injectable ([newMessageId], [now]) and no I/O happens here, so
  * the loop is deterministic under test.
  *
- * Request-history note: [ChatMessage] carries tool results (`tool_call_id` +
- * `name`) but no assistant tool-call field yet, so a follow-up request carries
- * the assistant text and the tool results; the originating call block is only
- * replayed once the request shape can express it.
+ * Request-history note: [ChatMessage] carries assistant tool calls
+ * (`tool_calls`) beside tool results (`tool_call_id` + `name`), so the
+ * originating call block can be replayed paired with its result.
  */
 class ToolLoop(
     /** One provider round-trip: the request in, the decoded events out. */
@@ -82,6 +81,12 @@ class ToolLoop(
     private val maxSteps: Int = DEFAULT_MAX_STEPS,
     private val newMessageId: () -> String = { "msg_${UUID.randomUUID().toString().take(12)}" },
     private val now: () -> Long = System::currentTimeMillis,
+    /**
+     * Called after each text delta with the round's full accumulated text so
+     * far. A [CancellationException] propagates like stream cancellation; the
+     * default keeps the loop silent.
+     */
+    private val onTextDelta: suspend (String) -> Unit = {},
 ) {
     init {
         require(maxSteps > 0) { "maxSteps must be positive, was $maxSteps" }
@@ -152,7 +157,10 @@ class ToolLoop(
                 when (event) {
                     is ProviderStreamEvent.Started ->
                         event.model?.takeIf { it.isNotBlank() }?.let { round.model = it }
-                    is ProviderStreamEvent.TextDelta -> round.text.append(event.text)
+                    is ProviderStreamEvent.TextDelta -> {
+                        round.text.append(event.text)
+                        onTextDelta(round.text.toString())
+                    }
                     is ProviderStreamEvent.ToolCallStarted -> {
                         val call = round.calls.getOrPut(event.index) { CallAccumulator() }
                         event.callId?.let { call.id = it }

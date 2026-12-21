@@ -23,18 +23,13 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import learnharness.contracts.ChatKind
 import learnharness.contracts.ChatSummary
-import learnharness.contracts.LhToolCallBlock
 import learnharness.contracts.LhUserMessage
 import learnharness.contracts.Phase3
-import learnharness.providers.events.ProviderStreamEvent
-import learnharness.providers.openai.ChatCompletionRequest
 import learnharness.providers.openai.ChatTransport
 import learnharness.providers.openai.OpenAiChatClient
 import java.util.UUID
@@ -60,9 +55,10 @@ const val NOT_CONFIGURED_MESSAGE: String = "Not configured: add an API key in Se
  *
  * It owns the session-list state and one [ChatScreenState] per chat, and it is
  * the only writer of chat messages in this round: a send appends the learner
- * message, streams the provider reply through [OpenAiChatClient], and settles
- * the turn into the record with `saveMessages`. Stored messages are carried as
- * their exact [RawJson] text; only new messages are encoded.
+ * message, drives the turn through [ToolLoop] over [OpenAiChatClient], and
+ * settles the loop's new messages into the record with `saveMessages`. Stored
+ * messages are carried as their exact [RawJson] text; only new messages are
+ * encoded.
  *
  * All work runs on [scope]; the public mutators return immediately. The
  * controller's maps are confined to that scope's dispatcher, so callers pass a
@@ -283,88 +279,79 @@ class SessionController(
         }
 
         val requestModel = session.record.settings?.model?.id?.takeIf { it.isNotBlank() } ?: defaultModel
-        val request = ChatCompletionRequest(
-            model = requestModel,
-            messages = SessionMessageCodec.requestMessages(session.raw),
+        val liveId = newMessageId()
+        var liveText = ""
+        val loop = ToolLoop(
+            stream = { request ->
+                liveText = ""
+                client.stream(request, apiKey)
+            },
+            tools = listOf(listSessionsTool(summaries)),
+            onTextDelta = { accumulated ->
+                liveText = accumulated
+                publishLive(chatId, session, liveId, accumulated, requestModel)
+            },
         )
 
-        val reply = StringBuilder()
-        val calls = sortedMapOf<Int, ToolCallAccumulator>()
-        val liveId = newMessageId()
-        var responseModel = requestModel
-        var stopReason = "stop"
-        var failure: String? = null
-
         try {
-            client.stream(request, apiKey).collect { event ->
-                when (event) {
-                    is ProviderStreamEvent.Started ->
-                        event.model?.takeIf { it.isNotBlank() }?.let { responseModel = it }
-                    is ProviderStreamEvent.TextDelta -> {
-                        reply.append(event.text)
-                        publishLive(chatId, session, liveId, reply, calls, responseModel)
-                    }
-                    is ProviderStreamEvent.ToolCallStarted -> {
-                        val call = calls.getOrPut(event.index) { ToolCallAccumulator() }
-                        event.callId?.let { call.id = it }
-                        event.name?.let { call.name = it }
-                        publishLive(chatId, session, liveId, reply, calls, responseModel)
-                    }
-                    is ProviderStreamEvent.ToolCallArgumentsDelta ->
-                        calls.getOrPut(event.index) { ToolCallAccumulator() }.arguments.append(event.fragment)
-                    is ProviderStreamEvent.Finished -> stopReason = event.reason.wire
-                    is ProviderStreamEvent.Failed -> {
-                        failure = event.message
-                        stopReason = "error"
-                    }
-                    ProviderStreamEvent.Done -> Unit
-                }
-            }
-            settleTurn(chatId, session, liveId, reply, calls, responseModel, stopReason, failure)
+            val result = loop.run(
+                history = SessionMessageCodec.requestMessages(session.raw),
+                model = requestModel,
+            )
+            settleTurn(chatId, session, result)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
-                settleTurn(chatId, session, liveId, reply, calls, responseModel, "aborted", error = null)
+                settlePartial(chatId, session, liveId, liveText, requestModel)
             }
             throw e
         } catch (e: Exception) {
             settleTurn(
-                chatId, session, liveId, reply, calls, responseModel,
-                "error", e.message ?: TURN_FAILED_MESSAGE,
+                chatId,
+                session,
+                ToolLoopResult(emptyList(), "error", e.message ?: TURN_FAILED_MESSAGE),
             )
         }
     }
 
-    /** Writes the finished reply into the record and clears the live cue. */
-    private suspend fun settleTurn(
-        chatId: String,
-        session: ChatSession,
-        liveId: String,
-        reply: StringBuilder,
-        calls: Map<Int, ToolCallAccumulator>,
-        model: String,
-        stopReason: String,
-        error: String?,
-    ) {
-        val assistant = SessionMessageCodec.assistant(
-            id = liveId,
-            text = reply.toString(),
-            toolCalls = calls.map { (index, call) -> call.toBlock(index) },
-            model = model,
-            stopReason = stopReason,
-            timestamp = now(),
-            errorMessage = error,
-        )
-        if (assistant.content.isNotEmpty()) {
-            session.raw += SessionMessageCodec.encode(assistant)
+    /** Appends the loop's new messages to the record once and clears the live cue. */
+    private suspend fun settleTurn(chatId: String, session: ChatSession, result: ToolLoopResult) {
+        if (result.messages.isNotEmpty()) {
+            for (message in result.messages) session.raw += SessionMessageCodec.encode(message)
             chatStore.saveMessages(chatId, session.raw.toList())
         }
         renderSaved(chatId, session)
         updateChat(chatId) {
             it.copy(
                 streaming = null,
-                error = error?.let { message -> ChatError(message, retryable = true) },
+                error = result.error?.let { message -> ChatError(message, retryable = true) },
             )
         }
+        refreshList()
+    }
+
+    /** Settles the in-flight round after a stop: its partial text, aborted. */
+    private suspend fun settlePartial(
+        chatId: String,
+        session: ChatSession,
+        liveId: String,
+        text: String,
+        model: String,
+    ) {
+        if (text.isNotEmpty()) {
+            session.raw += SessionMessageCodec.encode(
+                SessionMessageCodec.assistant(
+                    id = liveId,
+                    text = text,
+                    toolCalls = emptyList(),
+                    model = model,
+                    stopReason = "aborted",
+                    timestamp = now(),
+                ),
+            )
+            chatStore.saveMessages(chatId, session.raw.toList())
+        }
+        renderSaved(chatId, session)
+        updateChat(chatId) { it.copy(streaming = null, error = null) }
         refreshList()
     }
 
@@ -372,14 +359,13 @@ class SessionController(
         chatId: String,
         session: ChatSession,
         liveId: String,
-        reply: StringBuilder,
-        calls: Map<Int, ToolCallAccumulator>,
+        text: String,
         model: String,
     ) {
         val live = SessionMessageCodec.assistant(
             id = liveId,
-            text = reply.toString(),
-            toolCalls = calls.map { (index, call) -> call.toBlock(index) },
+            text = text,
+            toolCalls = emptyList(),
             model = model,
             stopReason = "pending",
             timestamp = now(),
@@ -441,25 +427,6 @@ class SessionController(
         throw e
     } catch (_: Exception) {
         null
-    }
-
-    /** Tool-call fragments arrive across chunks; one accumulator per index. */
-    private class ToolCallAccumulator {
-        var id: String? = null
-        var name: String? = null
-        val arguments = StringBuilder()
-
-        fun toBlock(index: Int): LhToolCallBlock {
-            val raw = arguments.toString()
-            val parsed = raw.takeIf { it.isNotEmpty() }
-                ?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
-            return LhToolCallBlock(
-                id = id ?: "call_$index",
-                name = name ?: "unknown",
-                arguments = parsed ?: raw.takeIf { it.isNotEmpty() },
-                argumentsError = if (raw.isNotEmpty() && parsed == null) "invalid JSON arguments" else null,
-            )
-        }
     }
 
     private companion object {
