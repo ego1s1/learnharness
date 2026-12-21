@@ -21,17 +21,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
-import com.learnharness.android.ui.components.GearGlyph
-import com.learnharness.android.ui.components.LhIconButton
 import com.learnharness.android.ui.components.LhPressable
 import com.learnharness.android.ui.components.LhText
 import com.learnharness.android.ui.components.LhTopBar
+import com.learnharness.android.ui.components.PlusGlyph
 import com.learnharness.android.ui.components.SearchGlyph
 import com.learnharness.android.ui.components.SessionRow
-import com.learnharness.android.ui.design.LhDimens
 import com.learnharness.android.ui.design.LhRadius
 import com.learnharness.android.ui.design.LhSpacing
 import com.learnharness.android.ui.design.LhTracking
@@ -67,6 +67,8 @@ fun SessionListScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     nowMillis: Long = System.currentTimeMillis(),
+    /** Increment to focus the search field from the floating navbar. */
+    searchFocusSignal: Int = 0,
 ) {
     val palette = lhPalette()
     Column(
@@ -76,25 +78,16 @@ fun SessionListScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        LhTopBar(title = "Learnharness") {
-            LhIconButton(
-                description = "Settings",
-                onClick = onOpenSettings,
-                size = LhDimens.chromeButton,
-                shape = RoundedCornerShape(percent = 50),
-                pressedBackground = palette.accent,
-            ) {
-                GearGlyph(tint = palette.foreground)
-            }
-        }
+        LhTopBar(title = "Learnharness")
 
-        Spacer(Modifier.height(LhSpacing.x3))
+        Spacer(Modifier.height(LhSpacing.x4))
         SearchField(
             value = state.query,
             onValueChange = onQueryChange,
+            focusSignal = searchFocusSignal,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LhSpacing.x3),
+                .padding(horizontal = LhSpacing.x4),
         )
 
         Spacer(Modifier.height(LhSpacing.x2))
@@ -136,13 +129,39 @@ fun SessionListScreen(
                         style = uiStyle(LhType.xs, palette.mutedForeground),
                     )
                 }
-                else -> items(rows, key = { it.id }) { item ->
-                    SessionRow(
-                        item = item,
-                        active = item.id == state.activeSessionId,
-                        nowMillis = nowMillis,
-                        onClick = { onOpenSession(item.id) },
-                    )
+                else -> {
+                    val zone = java.time.ZoneId.systemDefault()
+                    val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+                    val todayRows = rows.filter { item ->
+                        runCatching {
+                            java.time.Instant.parse(item.updatedAt).atZone(zone).toLocalDate() == today
+                        }.getOrDefault(false)
+                    }
+                    val earlierRows = rows - todayRows.toSet()
+                    if (todayRows.isNotEmpty()) {
+                        item("group-today") { GroupHeader("Today") }
+                        items(todayRows, key = { it.id }) { item ->
+                            SessionRow(
+                                item = item,
+                                active = item.id == state.activeSessionId,
+                                nowMillis = nowMillis,
+                                onClick = { onOpenSession(item.id) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                    if (earlierRows.isNotEmpty()) {
+                        item("group-earlier") { GroupHeader("Earlier") }
+                        items(earlierRows, key = { it.id }) { item ->
+                            SessionRow(
+                                item = item,
+                                active = item.id == state.activeSessionId,
+                                nowMillis = nowMillis,
+                                onClick = { onOpenSession(item.id) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -153,7 +172,27 @@ fun SessionListScreen(
     }
 }
 
-/** The sidebar search box (`h-6`, border, magnifier) at a phone touch height. */
+/** A recency group header over the rows it introduces. */
+@Composable
+private fun GroupHeader(label: String) {
+    val palette = lhPalette()
+    LhText(
+        text = label,
+        modifier = Modifier.padding(
+            start = LhSpacing.x4,
+            end = LhSpacing.x4,
+            top = LhSpacing.x4,
+            bottom = LhSpacing.x1,
+        ),
+        style = uiStyle(
+            LhType.xs,
+            palette.mutedForeground.copy(alpha = 0.8f),
+            letterSpacing = LhTracking.widest,
+        ),
+    )
+}
+
+/** The search pill. Icon, field, and clear share one row with even padding. */
 // String-based BasicTextField: the query is hoisted in SessionListState, so
 // the field owns no duplicate TextFieldState (same call as the composer).
 @Suppress("DEPRECATION")
@@ -161,41 +200,65 @@ fun SessionListScreen(
 private fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
+    focusSignal: Int,
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
     val shape = RoundedCornerShape(percent = 50)
-    Box(
+    val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(focusSignal) {
+        if (focusSignal > 0) runCatching { focusRequester.requestFocus() }
+    }
+    Row(
         modifier = modifier
             .height(56.dp)
             .clip(shape)
             .background(palette.background)
-            .border(1.dp, palette.border, shape),
-        contentAlignment = Alignment.CenterStart,
+            .border(1.dp, palette.border, shape)
+            .padding(horizontal = LhSpacing.x4),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
     ) {
+        SearchGlyph(
+            tint = palette.mutedForeground.copy(alpha = 0.8f),
+            dimension = 18.dp,
+        )
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = LhSpacing.x2),
-            textStyle = uiStyle(LhType.sm, palette.foreground),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+            textStyle = uiStyle(LhType.lg, palette.foreground),
             cursorBrush = SolidColor(palette.foreground),
             singleLine = true,
             decorationBox = { innerTextField ->
                 Box {
                     if (value.isEmpty()) {
                         LhText(
-                            text = "Search…",
-                            style = uiStyle(LhType.sm, palette.mutedForeground.copy(alpha = 0.6f)),
+                            text = "Search sessions",
+                            style = uiStyle(LhType.lg, palette.mutedForeground.copy(alpha = 0.6f)),
                         )
                     }
                     innerTextField()
                 }
             },
         )
-        SearchGlyph(
-            tint = palette.mutedForeground.copy(alpha = 0.7f),
-            modifier = Modifier.padding(start = 6.dp),
-        )
+        if (value.isNotEmpty()) {
+            LhPressable(
+                onClick = { onValueChange("") },
+                modifier = Modifier.clip(RoundedCornerShape(percent = 50)),
+                shape = RoundedCornerShape(percent = 50),
+                pressedColor = palette.accent,
+            ) {
+                Box(
+                    Modifier.height(48.dp).padding(horizontal = LhSpacing.x2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.rotate(45f)) {
+                        PlusGlyph(tint = palette.mutedForeground, dimension = 16.dp)
+                    }
+                }
+            }
+        }
     }
 }
 

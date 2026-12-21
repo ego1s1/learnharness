@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.design.LhRadius
@@ -52,6 +54,7 @@ fun FloatingChrome(
     settingsSelected: Boolean,
     onHome: () -> Unit,
     onSettings: () -> Unit,
+    onSearch: () -> Unit,
     onNewTeaching: () -> Unit,
     onNewPractice: () -> Unit,
     modifier: Modifier = Modifier,
@@ -98,10 +101,14 @@ fun FloatingChrome(
                 horizontalArrangement = Arrangement.spacedBy(LhSpacing.x3),
             ) {
                 val pill = RoundedCornerShape(percent = 50)
+                // Fixed total width. Destinations share it in equal weighted
+                // slots, so the selected label expanding cannot move the
+                // pill, the plus button, or anything else on screen.
                 Row(
                     modifier = Modifier
+                        .width(272.dp)
                         .clip(pill)
-                        .background(palette.card)
+                        .background(palette.background)
                         .border(1.dp, palette.border, pill)
                         .padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(LhSpacing.x1),
@@ -110,12 +117,15 @@ fun FloatingChrome(
                         label = "Home",
                         selected = !settingsSelected,
                         onClick = onHome,
+                        modifier = Modifier.weight(1f),
                     ) { tint -> HomeGlyph(tint = tint, dimension = 20.dp) }
                     NavDestination(
                         label = "Settings",
                         selected = settingsSelected,
                         onClick = onSettings,
+                        modifier = Modifier.weight(1f),
                     ) { tint -> GearGlyph(tint = tint, dimension = 20.dp) }
+                    SearchButton(onClick = onSearch)
                 }
                 val rotation by animateFloatAsState(
                     targetValue = if (menuOpen) 45f else 0f,
@@ -147,23 +157,46 @@ fun FloatingChrome(
 }
 
 @Composable
+private fun SearchButton(onClick: () -> Unit) {
+    val palette = lhPalette()
+    val shape = RoundedCornerShape(percent = 50)
+    LhPressable(
+        onClick = onClick,
+        modifier = Modifier
+            .width(52.dp)
+            .clip(shape)
+            .semantics { contentDescription = "Search sessions" },
+        shape = shape,
+        pressedColor = palette.accent,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            SearchGlyph(tint = palette.mutedForeground, dimension = 20.dp)
+        }
+    }
+}
+
+@Composable
 private fun NavDestination(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     icon: @Composable (Color) -> Unit,
 ) {
     val palette = lhPalette()
     val shape = RoundedCornerShape(percent = 50)
     LhPressable(
         onClick = onClick,
-        modifier = Modifier.clip(shape),
+        modifier = modifier.clip(shape),
         shape = shape,
         restColor = if (selected) palette.accent else Color.Transparent,
         pressedColor = palette.accent,
     ) {
         Row(
-            modifier = Modifier.height(48.dp).padding(horizontal = LhSpacing.x3),
+            modifier = Modifier.height(48.dp).padding(horizontal = LhSpacing.x2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
         ) {

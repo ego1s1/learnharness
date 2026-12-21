@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -70,6 +74,7 @@ class MainActivity : ComponentActivity() {
                 var screen by remember { mutableStateOf(Screen.LIST) }
                 var sessionList by remember { mutableStateOf(sampleSessionListState()) }
                 var chat by remember { mutableStateOf(sampleChatState()) }
+                var searchSignal by remember { mutableStateOf(0) }
                 BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
                 Box(Modifier.fillMaxSize()) {
                 AnimatedContent(
@@ -112,6 +117,7 @@ class MainActivity : ComponentActivity() {
                             onQueryChange = { sessionList = sessionList.copy(query = it) },
                             onKindFilterChange = { sessionList = sessionList.copy(kindFilter = it) },
                             onOpenSettings = { screen = Screen.SETTINGS },
+                            searchFocusSignal = searchSignal,
                         )
                         Screen.CHAT -> ChatScreen(
                             state = chat,
@@ -127,14 +133,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-                if (screen != Screen.CHAT) {
+                AnimatedVisibility(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    visible = screen != Screen.CHAT,
+                    enter = fadeIn(spring()) + slideInVertically(spring()) { it / 2 },
+                    exit = fadeOut(spring()) + slideOutVertically(spring()) { it / 2 },
+                ) {
                     FloatingChrome(
                         settingsSelected = screen == Screen.SETTINGS,
                         onHome = { screen = Screen.LIST },
                         onSettings = { screen = Screen.SETTINGS },
+                        onSearch = { screen = Screen.LIST; searchSignal++ },
                         onNewTeaching = { screen = Screen.CHAT },
                         onNewPractice = { screen = Screen.CHAT },
-                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
                 }
