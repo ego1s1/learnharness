@@ -87,6 +87,7 @@ fun PluginHostScreen(
     pluginId: String,
     pluginName: String,
     onBack: () -> Unit,
+    backendRunner: dev.learnharness.android.plugins.PluginBackendRunner? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
@@ -108,8 +109,12 @@ fun PluginHostScreen(
                             // Paint the page in the app's ink; the WebView default is white.
                             setBackgroundColor(palette.background.toArgb())
                             // The plugin frontend is a browser ES module, so JS is the
-                            // host, not an add-on. No JavaScript bridge exists here.
+                            // host, not an add-on. The only bridge is the backend
+                            // runner, present only when the caller supplies one.
                             settings.javaScriptEnabled = true
+                            if (backendRunner != null) {
+                                addJavascriptInterface(PluginBackendBridge(backendRunner), "LhBackend")
+                            }
                             // Assets stay readable through file:///android_asset;
                             // the rest of the filesystem and content providers do not.
                             settings.allowFileAccess = false
@@ -219,4 +224,23 @@ private fun HostNotice(
             }
         }
     }
+}
+
+
+/**
+ * The single WebView bridge: page calls into the QuickJS backend runner.
+ * Invoked on the WebView bridge thread, so the blocking runner call is
+ * safe there. Never added when no runner is supplied.
+ */
+class PluginBackendBridge(
+    private val runner: dev.learnharness.android.plugins.PluginBackendRunner,
+) {
+    @android.webkit.JavascriptInterface
+    fun call(operation: String, inputJson: String): String =
+        try {
+            kotlinx.coroutines.runBlocking { runner.handle(operation, inputJson) }
+                ?: "{\"error\":\"backend returned no result\"}"
+        } catch (error: Exception) {
+            "{\"error\":\"backend failed: ${error.message ?: error.javaClass.simpleName}\"}"
+        }
 }

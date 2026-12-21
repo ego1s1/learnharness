@@ -121,9 +121,16 @@ async function start(pluginId) {
     registerToolRenderer() { return () => {}; },
     registerQuestionRenderer() { return () => {}; },
     registerProblemRenderer() { return () => {}; },
-    // No backend in this slice: a read is an honest empty note, a write fails
-    // loudly instead of pretending to persist.
-    async call(operation) {
+    // With a native backend runner the call crosses the bridge into
+    // QuickJS. Without one (preview/desktop), reads are an honest empty
+    // note and writes fail loudly instead of pretending to persist.
+    async call(operation, input) {
+      if (window.LhBackend) {
+        const raw = window.LhBackend.call(operation, JSON.stringify(input ?? {}));
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.error) throw new Error(String(parsed.error));
+        return parsed;
+      }
       if (operation === "read-note") return { text: "", revision: null };
       throw new Error("Backend execution is not available on Android yet.");
     },

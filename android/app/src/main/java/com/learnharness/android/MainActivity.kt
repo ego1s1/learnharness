@@ -63,6 +63,7 @@ import dev.learnharness.android.session.folderListState
 import dev.learnharness.android.session.GraphDaoSource
 import dev.learnharness.android.session.GraphListState
 import dev.learnharness.android.session.ExtraSettingsState
+import dev.learnharness.android.plugins.PluginBackendRunner
 import dev.learnharness.android.session.AssetPluginRoster
 import com.learnharness.android.ui.model.ComposerAttachment
 import dev.learnharness.android.session.AndroidSpeechRecognizer
@@ -239,10 +240,23 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = hostPlugin == null && screen != Screen.LIST) { screen = Screen.LIST }
                 if (hostPlugin != null) {
                     val (pluginId, pluginName) = hostPlugin!!
+                    val backendRunner = remember(pluginId) {
+                        runCatching {
+                            val assets = this@MainActivity.assets
+                            fun assetText(path: String) = assets.open(path).bufferedReader().use { it.readText() }
+                            PluginBackendRunner(
+                                pluginId = pluginId,
+                                preludeSource = assetText("plugins/quickjs-prelude.js"),
+                                loaderSource = assetText("plugins/quickjs-loader.js"),
+                                backendSource = assetText("plugins/$pluginId/backend.cjs"),
+                            ).also { it.configureSandbox(this@MainActivity.filesDir) }
+                        }.getOrNull()
+                    }
                     PluginHostScreen(
                         pluginId = pluginId,
                         pluginName = pluginName,
                         onBack = { hostPlugin = null },
+                        backendRunner = backendRunner,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
