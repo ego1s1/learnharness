@@ -127,8 +127,8 @@ fun ChatScreen(
                         contentPadding = PaddingValues(
                             start = LhSpacing.x4,
                             end = LhSpacing.x4,
-                            top = LhSpacing.x2,
-                            bottom = LhSpacing.x2,
+                            top = LhSpacing.x3,
+                            bottom = LhSpacing.x3,
                         ),
                     ) {
                         itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
@@ -147,25 +147,35 @@ fun ChatScreen(
             val pending = remember(state.rows) {
                 dev.learnharness.android.session.pendingQuestionIn(state.rows)
             }
-            if (pending != null) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
-                ) {
+            val practiceTail = remember(state.rows, state.kind) {
+                dev.learnharness.android.session.practiceTail(state.rows, state.kind)
+            }
+            // One stack, one gap: the question blocks the turn, practice is the
+            // active task, and dictation is a composer mode, so it sits closest
+            // to the field. A dock appearing shrinks the transcript, never the
+            // composer, which stays anchored above the IME.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LhSpacing.x4),
+                verticalArrangement = Arrangement.spacedBy(LhSpacing.x2),
+            ) {
+                if (pending != null) {
                     QuestionDock(
                         question = pending,
                         streaming = state.streaming != null,
                         onAnswer = onAnswerQuestion,
                     )
                 }
-            }
-            if (dictationStatus != dev.learnharness.android.session.DictationStatus.Idle) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
-                ) {
+                if (practiceTail.pending != null || practiceTail.concluded != null) {
+                    PracticeDock(
+                        tail = practiceTail,
+                        streaming = state.streaming != null,
+                        onSubmitThinking = onSubmitThinking,
+                        onNextProblem = onNextProblem,
+                    )
+                }
+                if (dictationStatus != dev.learnharness.android.session.DictationStatus.Idle) {
                     DictationBar(
                         status = dictationStatus,
                         transcript = dictationTranscript,
@@ -174,37 +184,25 @@ fun ChatScreen(
                         onRetry = onDictateRetry,
                     )
                 }
-            }
-            val practiceTail = remember(state.rows, state.kind) {
-                dev.learnharness.android.session.practiceTail(state.rows, state.kind)
-            }
-            if (practiceTail.pending != null || practiceTail.concluded != null) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
-                ) {
-                    PracticeDock(
-                        tail = practiceTail,
-                        streaming = state.streaming != null,
-                        onSubmitThinking = onSubmitThinking,
-                        onNextProblem = onNextProblem,
+                if (state.attachmentError != null) {
+                    LhText(
+                        text = state.attachmentError,
+                        modifier = Modifier.padding(vertical = LhSpacing.x1),
+                        style = uiStyle(LhType.sm, palette.error),
                     )
                 }
-            }
-            if (state.attachmentError != null) {
-                LhText(
-                    text = state.attachmentError,
-                    modifier = Modifier.padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x1),
-                    style = uiStyle(LhType.sm, palette.error),
-                )
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x3),
+                    .padding(
+                        start = LhSpacing.x4,
+                        end = LhSpacing.x4,
+                        top = LhSpacing.x2,
+                        bottom = LhSpacing.x3,
+                    ),
             ) {
                 ChatComposer(
                     state = state.composer,

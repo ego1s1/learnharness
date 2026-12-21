@@ -10,8 +10,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.AnimatedContent
@@ -26,6 +30,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.DisposableEffect
@@ -42,6 +48,8 @@ import com.learnharness.android.ui.screens.GraphScreen
 import com.learnharness.android.ui.screens.ModelPickerScreen
 import com.learnharness.android.ui.screens.PluginHostScreen
 import com.learnharness.android.ui.screens.SettingsScreen
+import com.learnharness.android.ui.responsive.LocalWindowSize
+import com.learnharness.android.ui.responsive.rememberWindowSize
 import com.learnharness.android.ui.theme.ColorSchemePreference
 import com.learnharness.android.ui.theme.FontChoices
 import com.learnharness.android.ui.theme.FontChoicesStore
@@ -286,7 +294,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                Box(Modifier.fillMaxSize()) {
+                ReadableColumn {
                 AnimatedContent(
                     targetState = screen,
                     transitionSpec = {
@@ -429,6 +437,34 @@ class MainActivity : ComponentActivity() {
                 }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The scaffold's single content column.
+ *
+ * Fills the window with the theme background, then centers a column capped at
+ * a readable measure so lists, chat and the floating chrome share one column
+ * on tablets and landscape phones. On Compact windows the cap is a no-op and
+ * the column is exactly the window, so the phone layout is unchanged.
+ */
+@Composable
+private fun ReadableColumn(content: @Composable BoxScope.() -> Unit) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(LearnharnessTheme.colors.background),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val windowSize = rememberWindowSize(maxWidth)
+        CompositionLocalProvider(LocalWindowSize provides windowSize) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = windowSize.contentMaxWidth)
+                    .fillMaxSize(),
+                content = content,
+            )
         }
     }
 }

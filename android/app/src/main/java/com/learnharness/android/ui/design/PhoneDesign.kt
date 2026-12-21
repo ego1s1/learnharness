@@ -26,14 +26,19 @@ import com.learnharness.android.ui.theme.LearnharnessTheme
  * - Spacing is the 4dp base rhythm (Tailwind's 0.25rem scale).
  * - Type is the declared desktop ladder (11 / 12.5 / 14 / 16 / 20 / 25 / 32).
  *   Prose size and leading are read from [LearnharnessTheme] so a user theme
- *   that changes them moves the phone with it.
+ *   that changes them moves the phone with it, capped at the 20sp rung with
+ *   leading never below the ladder's line for its size.
  * - Radii are the 4 / 8 / 12 / 16 ladder; the send button is 10dp
  *   (shell 16 - row padding 6, the desktop's concentric math).
  *
  * No Material theme, color scheme or component is involved.
  */
 
-/** 4dp rhythm: Tailwind spacing units 1, 2, 3, 4, 6, 8. */
+/**
+ * 4dp rhythm: Tailwind spacing units 1, 2, 3, 4, 6, 8. The 8dp step ([x2]) is
+ * the primary beat; [x1] is the half-step inside one row. Screens name the
+ * semantic aliases below instead of raw steps.
+ */
 object LhSpacing {
     val x1 = 4.dp
     val x2 = 8.dp
@@ -41,6 +46,18 @@ object LhSpacing {
     val x4 = 16.dp
     val x6 = 24.dp
     val x8 = 32.dp
+
+    /** Page edge padding: every screen's horizontal gutter. */
+    val screenGutter = x4
+
+    /** Between page sections, and above the first section title. */
+    val sectionGap = x6
+
+    /** Between list rows, and between a label and its field. */
+    val itemGap = x2
+
+    /** Inside one row: icon to label, chip padding. */
+    val inlineGap = x1
 }
 
 /** The desktop radii ladder, plus the composer's concentric button radius. */
@@ -70,14 +87,44 @@ object LhType {
     val xxlLine = 32.5.sp
     val xxxl = 32.sp
     val xxxlLine = 40.sp
+
+    /**
+     * The declared leading for [size], snapped to the nearest rung. Every
+     * style shares this, so a custom size can never pair 12sp text with a
+     * 40sp line (or the reverse). Within the ladder the ratios stay
+     * 1.25-1.45; sizes above the top rung share its 40sp line.
+     */
+    fun lineFor(size: TextUnit): TextUnit = when {
+        size >= xxxl -> xxxlLine
+        size >= xxl -> xxlLine
+        size >= xl -> xlLine
+        size >= lg -> lgLine
+        size >= base -> baseLine
+        size >= sm -> smLine
+        else -> xsLine
+    }
 }
 
-/** Tailwind tracking values, scaled to the 11-16sp UI sizes. */
+/**
+ * Optical tracking: display sizes tighten, small UI labels open up, and the
+ * 16sp reading rung sits at zero. The named Tailwind values stay for labels
+ * that opt into extra tracking.
+ */
 object LhTracking {
     val tight = (-0.4).sp
     val wide = 0.3.sp
     val wider = 0.55.sp
     val widest = 1.1.sp
+
+    /** Default tracking for a ladder [size]. */
+    fun forSize(size: TextUnit): TextUnit = when {
+        size >= LhType.xxxl -> (-0.8).sp
+        size >= LhType.xxl -> (-0.5).sp
+        size >= LhType.xl -> (-0.25).sp
+        size >= LhType.lg -> 0.sp
+        size >= LhType.base -> 0.1.sp
+        else -> 0.25.sp
+    }
 }
 
 /** Fixed geometry from the desktop components. */
@@ -146,46 +193,62 @@ fun lhPalette(): LhPalette {
     return remember(colors) { LhPalette.from(colors) }
 }
 
-/** Teaching prose: the theme's prose size (16sp) and 1.5 leading. */
+/**
+ * Teaching prose: the theme's prose size (16sp) and 1.5 leading.
+ *
+ * Prose is capped at the 20sp rung - past that a heading is the right style -
+ * and leading never drops below the ladder's declared line for the size.
+ */
 @Composable
 fun proseStyle(color: Color, weight: FontWeight = FontWeight.Normal): TextStyle {
     val typography = LearnharnessTheme.typography
+    val size = if (typography.proseSize > LhType.xl) LhType.xl else typography.proseSize
+    val ladderLine = LhType.lineFor(size)
     return TextStyle(
         fontFamily = typography.proseFontFamily,
-        fontSize = typography.proseSize,
-        lineHeight = typography.proseLineHeight,
+        fontSize = size,
+        lineHeight = if (typography.proseLineHeight < ladderLine) {
+            ladderLine
+        } else {
+            typography.proseLineHeight
+        },
         fontWeight = weight,
+        letterSpacing = LhTracking.forSize(size),
         color = color,
     )
 }
 
-/** A title: serif by default (titles only), at the theme heading weight. */
+/** A heading: serif by default (titles only), at the theme heading weight. */
 @Composable
 fun headingStyle(size: TextUnit, color: Color): TextStyle {
     val typography = LearnharnessTheme.typography
     return TextStyle(
         fontFamily = typography.titleFontFamily,
         fontSize = size,
-        lineHeight = when (size) {
-            LhType.xxxl -> LhType.xxxlLine
-            LhType.xxl -> LhType.xxlLine
-            LhType.xl -> LhType.xlLine
-            LhType.lg -> LhType.lgLine
-            else -> LhType.baseLine
-        },
+        lineHeight = LhType.lineFor(size),
         fontWeight = typography.headingWeight,
+        letterSpacing = LhTracking.forSize(size),
         color = color,
     )
 }
 
-/** Code payloads: the mono pick at [size] with the prose leading. */
+/** A screen display: the top rung, for one-line page titles. */
+@Composable
+fun displayStyle(color: Color): TextStyle = headingStyle(LhType.xxxl, color)
+
+/** A section title: the 20sp rung, for card and sheet headers. */
+@Composable
+fun titleStyle(color: Color): TextStyle = headingStyle(LhType.xl, color)
+
+/** Code payloads: the mono pick at [size] with that rung's leading. */
 @Composable
 fun monoStyle(color: Color, size: TextUnit = LhType.sm): TextStyle {
     val typography = LearnharnessTheme.typography
     return TextStyle(
         fontFamily = typography.monoFontFamily,
         fontSize = size,
-        lineHeight = LhType.lgLine,
+        lineHeight = LhType.lineFor(size),
+        letterSpacing = 0.sp,
         color = color,
     )
 }
@@ -196,15 +259,8 @@ fun uiStyle(
     size: TextUnit,
     color: Color,
     weight: FontWeight = FontWeight.Normal,
-    lineHeight: TextUnit = when (size) {
-        LhType.xs -> LhType.xsLine
-        LhType.sm -> LhType.smLine
-        LhType.base -> LhType.baseLine
-        LhType.lg -> LhType.lgLine
-        LhType.xl -> LhType.xlLine
-        else -> LhType.baseLine
-    },
-    letterSpacing: TextUnit = 0.sp,
+    lineHeight: TextUnit = LhType.lineFor(size),
+    letterSpacing: TextUnit = LhTracking.forSize(size),
 ): TextStyle {
     val typography = LearnharnessTheme.typography
     return TextStyle(

@@ -94,14 +94,18 @@ fun PluginsSettingsSection(
             style = uiStyle(LhType.xs, palette.mutedForeground),
         )
         if (plugins.isEmpty()) {
-            LhText(
-                text = "No plugins installed.",
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = LhDimens.chromeButton)
                     .padding(horizontal = LhSpacing.x4),
-                style = uiStyle(LhType.sm, palette.mutedForeground),
-            )
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                LhText(
+                    text = "No plugins installed.",
+                    style = uiStyle(LhType.sm, palette.mutedForeground),
+                )
+            }
         } else {
             plugins.forEach { plugin ->
                 ExtraToggleRow(
@@ -125,7 +129,14 @@ fun PluginsSettingsSection(
                         ) {
                             LhText(
                                 text = "Open ${plugin.name}",
+                                modifier = Modifier.weight(1f),
                                 style = uiStyle(LhType.sm, palette.mutedForeground),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            LhText(
+                                text = "›",
+                                style = uiStyle(LhType.lg, palette.mutedForeground),
                             )
                         }
                     }
@@ -179,7 +190,7 @@ private fun ExtraToggleRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = LhDimens.chromeButton)
-                .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x1),
+                .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
         ) {
@@ -189,7 +200,7 @@ private fun ExtraToggleRow(
                     LhText(
                         text = hint,
                         style = uiStyle(LhType.xs, palette.mutedForeground),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -228,8 +239,8 @@ private fun ExtraToggleMark(checked: Boolean) {
     val pill = RoundedCornerShape(percent = 50)
     Row(
         modifier = Modifier
-            .width(36.dp)
-            .height(20.dp)
+            .width(40.dp)
+            .height(24.dp)
             .clip(pill)
             .background(if (checked) palette.foreground else palette.border)
             .padding(2.dp),
@@ -238,7 +249,7 @@ private fun ExtraToggleMark(checked: Boolean) {
     ) {
         Box(
             Modifier
-                .size(16.dp)
+                .size(20.dp)
                 .clip(pill)
                 .background(if (checked) palette.background else palette.mutedForeground),
         )

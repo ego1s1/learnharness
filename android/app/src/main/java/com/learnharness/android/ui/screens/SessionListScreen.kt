@@ -1,17 +1,24 @@
 package com.learnharness.android.ui.screens
 
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
+import android.provider.Settings
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,19 +30,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.components.ChevronGlyph
+import com.learnharness.android.ui.components.CloseGlyph
 import com.learnharness.android.ui.components.FolderCreateDialog
+import com.learnharness.android.ui.components.LhIconButton
 import com.learnharness.android.ui.components.LhPressable
 import com.learnharness.android.ui.components.LhText
 import com.learnharness.android.ui.components.LhTopBar
@@ -43,6 +62,7 @@ import com.learnharness.android.ui.components.PlusGlyph
 import com.learnharness.android.ui.components.SearchGlyph
 import com.learnharness.android.ui.components.SessionActionMenu
 import com.learnharness.android.ui.components.SessionRow
+import com.learnharness.android.ui.design.LhDimens
 import com.learnharness.android.ui.design.LhRadius
 import com.learnharness.android.ui.design.LhSpacing
 import com.learnharness.android.ui.design.LhTracking
@@ -55,6 +75,13 @@ import com.learnharness.android.ui.model.SessionListState
 import dev.learnharness.android.session.FolderState
 import dev.learnharness.android.session.SessionSection
 import dev.learnharness.android.session.groupSessionsByFolder
+
+/**
+ * Clearance under the last row for the floating chrome: its 60dp band, the
+ * 16dp bottom margin, and breathing room. It lives in the list's content
+ * padding, so rows scroll behind the chrome and the last one still clears it.
+ */
+private val ListBottomClearance = 112.dp
 
 /**
  * The session list, the phone's home. It parallels the desktop sidebar's
@@ -123,7 +150,7 @@ fun SessionListScreen(
             onSelect = onKindFilterChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LhSpacing.x3),
+                .padding(horizontal = LhSpacing.x4),
         )
 
         LhPressable(
@@ -164,21 +191,13 @@ fun SessionListScreen(
         val rows = state.visibleSessions()
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LhSpacing.x4),
+            contentPadding = PaddingValues(bottom = ListBottomClearance),
         ) {
             when {
-                state.sessions == null -> item("loading") {
-                    LhText(
-                        text = "Loading…",
-                        modifier = Modifier.padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x4),
-                        style = uiStyle(LhType.xs, palette.mutedForeground),
-                    )
-                }
+                state.sessions == null -> item("loading") { SkeletonSessionRows() }
                 rows.isEmpty() -> item("empty") {
-                    LhText(
-                        text = if (state.query.isBlank()) "No sessions yet." else "No sessions match.",
-                        modifier = Modifier.padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x4),
-                        style = uiStyle(LhType.xs, palette.mutedForeground),
+                    EmptySessionsState(
+                        message = if (state.query.isBlank()) "No sessions yet." else "No sessions match.",
                     )
                 }
                 folderState.folders.isNotEmpty() -> folderSections(
@@ -229,9 +248,8 @@ fun SessionListScreen(
             }
         }
 
-        // Creation lives in the floating chrome's plus button now. This
-        // spacer keeps the last row clear of it.
-        Spacer(Modifier.height(92.dp))
+        // Creation lives in the floating chrome's plus button now; the
+        // list's bottom content padding keeps the last row clear of it.
         actionSession?.let { session ->
             SessionActionMenu(
                 session = session,
@@ -323,15 +341,21 @@ private fun FolderHeader(
     val palette = lhPalette()
     LhPressable(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                role = Role.Button
+                stateDescription = if (collapsed) "Collapsed" else "Expanded"
+            },
         pressedColor = palette.accent,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .padding(
-                    start = LhSpacing.x3,
-                    end = LhSpacing.x3,
+                    start = LhSpacing.x4,
+                    end = LhSpacing.x4,
                     top = LhSpacing.x3,
                     bottom = LhSpacing.x1,
                 ),
@@ -341,7 +365,7 @@ private fun FolderHeader(
             ChevronGlyph(
                 expanded = !collapsed,
                 tint = palette.mutedForeground.copy(alpha = 0.8f),
-                dimension = 10.dp,
+                dimension = 12.dp,
             )
             LhText(
                 text = name,
@@ -356,7 +380,7 @@ private fun FolderHeader(
             )
             LhText(
                 text = count.toString(),
-                style = uiStyle(LhType.xs, palette.mutedForeground.copy(alpha = 0.5f)),
+                style = uiStyle(LhType.xs, palette.mutedForeground.copy(alpha = 0.7f)),
             )
         }
     }
@@ -371,8 +395,8 @@ private fun GroupHeader(label: String) {
         modifier = Modifier.padding(
             start = LhSpacing.x4,
             end = LhSpacing.x4,
-            top = LhSpacing.x4,
-            bottom = LhSpacing.x1,
+            top = LhSpacing.x6,
+            bottom = LhSpacing.x2,
         ),
         style = uiStyle(
             LhType.xs,
@@ -410,11 +434,16 @@ private fun SearchField(
     }
     Row(
         modifier = modifier
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .clip(shape)
             .background(palette.background)
             .border(1.dp, palette.border, shape)
-            .padding(horizontal = LhSpacing.x4),
+            .padding(
+                start = LhSpacing.x4,
+                // The clear button owns its 48dp target; tuck it toward the
+                // edge so its glyph sits optically centered.
+                end = if (value.isNotBlank()) LhSpacing.x1 else LhSpacing.x4,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
     ) {
@@ -430,11 +459,17 @@ private fun SearchField(
             cursorBrush = SolidColor(palette.foreground),
             singleLine = true,
             decorationBox = { innerTextField ->
-                Box {
+                // The box, not the text line, is the field: a 48dp target
+                // with the text centered inside the 56dp pill.
+                Box(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     if (value.isEmpty()) {
                         LhText(
                             text = "Search sessions",
                             style = uiStyle(LhType.lg, palette.mutedForeground.copy(alpha = 0.6f)),
+                            maxLines = 1,
                         )
                     }
                     innerTextField()
@@ -442,20 +477,14 @@ private fun SearchField(
             },
         )
         if (value.isNotBlank()) {
-            LhPressable(
+            LhIconButton(
+                description = "Clear search",
                 onClick = { onValueChange("") },
-                modifier = Modifier.clip(RoundedCornerShape(percent = 50)),
+                size = LhDimens.chromeButton,
                 shape = RoundedCornerShape(percent = 50),
-                pressedColor = palette.accent,
+                pressedBackground = palette.accent,
             ) {
-                Box(
-                    Modifier.height(48.dp).padding(horizontal = LhSpacing.x2),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.rotate(45f)) {
-                        PlusGlyph(tint = palette.mutedForeground, dimension = 16.dp)
-                    }
-                }
+                CloseGlyph(tint = palette.mutedForeground, dimension = 12.dp)
             }
         }
     }
@@ -489,7 +518,16 @@ private fun KindFilter(
                 pressedColor = palette.accent,
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .then(
+                            if (active) {
+                                Modifier.border(1.dp, palette.border.copy(alpha = 0.9f), segmentShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     LhText(
@@ -497,6 +535,7 @@ private fun KindFilter(
                         style = uiStyle(
                             LhType.xs,
                             if (active) palette.foreground else palette.mutedForeground,
+                            weight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             letterSpacing = LhTracking.wider,
                         ),
                         maxLines = 1,
@@ -518,7 +557,10 @@ private fun SessionRowWithMenu(
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(end = LhSpacing.x2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         SessionRow(
             item = item,
             active = active,
@@ -526,21 +568,145 @@ private fun SessionRowWithMenu(
             onClick = onClick,
             modifier = Modifier.weight(1f),
         )
-        LhPressable(
+        // The overflow affordance: a full 48dp target with its own accessible
+        // name, pressed fill, and a glyph that stays clear of the row's fill.
+        LhIconButton(
+            description = "More actions for ${item.title}",
             onClick = onMenu,
-            modifier = Modifier.clip(RoundedCornerShape(percent = 50)),
+            size = LhDimens.chromeButton,
             shape = RoundedCornerShape(percent = 50),
-            pressedColor = palette.accent,
+            pressedBackground = palette.accent,
         ) {
-            Box(
-                Modifier.size(48.dp),
-                contentAlignment = Alignment.Center,
+            LhText(
+                text = "\u2022\u2022\u2022",
+                style = uiStyle(LhType.sm, palette.mutedForeground, letterSpacing = LhTracking.wide),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * The empty list: one centered line under a short rule, with room to breathe.
+ * Copy is the state's own message; this only changes how it sits.
+ */
+@Composable
+private fun EmptySessionsState(message: String) {
+    val palette = lhPalette()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x8),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(LhSpacing.x3),
+    ) {
+        Box(
+            Modifier
+                .size(24.dp, 1.dp)
+                .background(palette.border),
+        )
+        LhText(
+            text = message,
+            style = uiStyle(LhType.sm, palette.mutedForeground),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * The first-read placeholder: a stack of dim row shapes pulsing together.
+ * The pulse is the same spec as [com.learnharness.android.ui.components.ShimmerLabel]
+ * (900ms linear, reverse); with system animations off it holds one static
+ * alpha instead.
+ */
+@Composable
+private fun SkeletonSessionRows(count: Int = 6) {
+    val palette = lhPalette()
+    val reducedMotion = rememberReducedMotion()
+    val alpha = if (reducedMotion) {
+        0.45f
+    } else {
+        val transition = rememberInfiniteTransition(label = "session-skeleton")
+        val pulse by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "session-skeleton-alpha",
+        )
+        pulse
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "Loading sessions" },
+    ) {
+        repeat(count) { index ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = LhDimens.sessionRowMin)
+                    .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
             ) {
-                LhText(
-                    text = "\u2022\u2022\u2022",
-                    style = uiStyle(LhType.sm, palette.mutedForeground),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(LhSpacing.x1),
+                ) {
+                    SkeletonBar(
+                        widthFraction = 0.45f + (index % 4) * 0.08f,
+                        height = 12.dp,
+                        alpha = alpha,
+                        color = palette.mutedForeground,
+                    )
+                    SkeletonBar(
+                        widthFraction = 0.28f + (index % 3) * 0.06f,
+                        height = 8.dp,
+                        alpha = alpha * 0.6f,
+                        color = palette.mutedForeground,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(palette.mutedForeground.copy(alpha = alpha * 0.5f)),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SkeletonBar(
+    widthFraction: Float,
+    height: Dp,
+    alpha: Float,
+    color: Color,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(widthFraction)
+            .height(height)
+            .clip(RoundedCornerShape(LhRadius.sm))
+            .background(color.copy(alpha = alpha)),
+    )
+}
+
+/**
+ * The system's reduced-motion signal, read once: the animator duration scale
+ * is zero when animations are turned off (the same read `MainActivity` and
+ * `DictationBar` make).
+ */
+@Composable
+private fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
     }
 }

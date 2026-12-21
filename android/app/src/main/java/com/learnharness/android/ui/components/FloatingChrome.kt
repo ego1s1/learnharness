@@ -1,14 +1,16 @@
 package com.learnharness.android.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +35,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.design.LhRadius
@@ -43,11 +46,11 @@ import com.learnharness.android.ui.design.uiStyle
 
 /**
  * The floating bottom chrome, after Mori's MainNavigator pattern without
- * Material components. A pill carries Home and Settings. The selected
- * destination expands to icon plus label on a spring, filled with the
- * Monet accent. Beside it sits the create button, a rounded square that
- * rotates its plus into a close glyph and springs open a Teaching and
- * Practice menu.
+ * Material components. A pill carries Home, Graph, Settings and Search. The
+ * selected destination sits on a high-contrast chip drawn from the accent-line
+ * token (the wallpaper hue under Monet, the grey accent on Desktop). Beside it
+ * sits the create button, a rounded square that rotates its plus into a close
+ * glyph and springs open a Teaching and Practice menu.
  */
 @Composable
 fun FloatingChrome(
@@ -62,6 +65,7 @@ fun FloatingChrome(
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
+    val reducedMotion = rememberReducedMotion()
     var menuOpen by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
@@ -73,8 +77,30 @@ fun FloatingChrome(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedVisibility(
                 visible = menuOpen,
-                enter = fadeIn(spring()) + scaleIn(spring(), transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 1f)),
-                exit = fadeOut(spring()) + scaleOut(spring(), transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 1f)),
+                enter = if (reducedMotion) {
+                    fadeIn(tween(durationMillis = 90))
+                } else {
+                    fadeIn(tween(durationMillis = 140)) +
+                        expandVertically(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                            expandFrom = Alignment.Bottom,
+                        )
+                },
+                exit = fadeOut(tween(durationMillis = 90)) +
+                    if (reducedMotion) {
+                        shrinkVertically(animationSpec = snap(), shrinkTowards = Alignment.Bottom)
+                    } else {
+                        shrinkVertically(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                            shrinkTowards = Alignment.Bottom,
+                        )
+                    },
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LhSpacing.x2),
@@ -87,6 +113,20 @@ fun FloatingChrome(
                             menuOpen = false
                             onNewTeaching()
                         },
+                        modifier = if (reducedMotion) {
+                            Modifier
+                        } else {
+                            Modifier.animateEnterExit(
+                                enter = fadeIn(tween(durationMillis = 160, delayMillis = 30)) +
+                                    slideInVertically(
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    ) { it / 3 },
+                                exit = fadeOut(tween(durationMillis = 70)),
+                            )
+                        },
                     ) { tint -> PlusGlyph(tint = tint, dimension = 14.dp) }
                     CreateOption(
                         label = "Practice session",
@@ -95,7 +135,21 @@ fun FloatingChrome(
                             menuOpen = false
                             onNewPractice()
                         },
-                    ) { tint -> DumbbellGlyph(tint = tint, dimension = 14.dp) }
+                        modifier = if (reducedMotion) {
+                            Modifier
+                        } else {
+                            Modifier.animateEnterExit(
+                                enter = fadeIn(tween(durationMillis = 160, delayMillis = 75)) +
+                                    slideInVertically(
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessLow,
+                                        ),
+                                    ) { it / 3 },
+                                exit = fadeOut(tween(durationMillis = 70)),
+                            )
+                        },
+                    ) { tint -> DumbbellGlyph(tint = tint, dimension = 13.dp) }
                 }
             }
             Row(
@@ -104,14 +158,18 @@ fun FloatingChrome(
             ) {
                 val pill = RoundedCornerShape(percent = 50)
                 // Fixed total width. Destinations share it in equal weighted
-                // slots, so the selected label expanding cannot move the
-                // pill, the plus button, or anything else on screen.
+                // slots, so the selected chip cannot move the pill, the plus
+                // button, or anything else on screen.
+                //
+                // Elevation is tonal, not shadowed: the pill sits one step
+                // above the page (`card`), the border softens its edge, and the
+                // selected chip is the brightest layer.
                 Row(
                     modifier = Modifier
                         .width(260.dp)
                         .clip(pill)
-                        .background(palette.background)
-                        .border(1.dp, palette.border, pill)
+                        .background(palette.card)
+                        .border(1.dp, palette.border.copy(alpha = 0.7f), pill)
                         .padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(LhSpacing.x1),
                 ) {
@@ -126,24 +184,36 @@ fun FloatingChrome(
                         selected = graphSelected,
                         onClick = onGraph,
                         modifier = Modifier.weight(1f),
-                    ) { tint -> GraphGlyph(tint = tint, dimension = 20.dp) }
+                    ) { tint -> GraphGlyph(tint = tint, dimension = 21.dp) }
                     NavDestination(
                         label = "Settings",
                         selected = settingsSelected,
                         onClick = onSettings,
                         modifier = Modifier.weight(1f),
-                    ) { tint -> GearGlyph(tint = tint, dimension = 20.dp) }
+                    ) { tint -> GearGlyph(tint = tint, dimension = 18.dp) }
                     SearchButton(onClick = onSearch)
                 }
                 val rotation by animateFloatAsState(
                     targetValue = if (menuOpen) 45f else 0f,
-                    animationSpec = spring(),
+                    animationSpec = if (reducedMotion) {
+                        snap()
+                    } else {
+                        spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        )
+                    },
                     label = "fab-rotation",
                 )
-                val fabShape = RoundedCornerShape(18.dp)
+                val fabShape = RoundedCornerShape(LhRadius.xl)
                 LhPressable(
                     onClick = { menuOpen = !menuOpen },
-                    modifier = Modifier.clip(fabShape),
+                    modifier = Modifier
+                        .clip(fabShape)
+                        .semantics {
+                            contentDescription = "Create session"
+                            stateDescription = if (menuOpen) "Menu expanded" else "Menu collapsed"
+                        },
                     shape = fabShape,
                     restColor = palette.foreground,
                     pressedColor = palette.foreground.copy(alpha = 0.85f),
@@ -175,13 +245,13 @@ private fun SearchButton(onClick: () -> Unit) {
             .clip(shape)
             .semantics { contentDescription = "Search sessions" },
         shape = shape,
-        pressedColor = palette.accent,
+        pressedColor = palette.mutedForeground.copy(alpha = 0.16f),
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().height(48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            SearchGlyph(tint = palette.mutedForeground, dimension = 20.dp)
+            SearchGlyph(tint = palette.mutedForeground, dimension = 19.dp)
         }
     }
 }
@@ -202,14 +272,18 @@ private fun NavDestination(
             .clip(shape)
             .semantics { contentDescription = label },
         shape = shape,
-        restColor = if (selected) palette.accent else Color.Transparent,
-        pressedColor = palette.accent,
+        restColor = if (selected) palette.accentLine else Color.Transparent,
+        pressedColor = if (selected) {
+            palette.accentLine.copy(alpha = 0.85f)
+        } else {
+            palette.mutedForeground.copy(alpha = 0.16f)
+        },
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().height(48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            icon(if (selected) palette.foreground else palette.mutedForeground)
+            icon(if (selected) palette.background else palette.mutedForeground)
         }
     }
 }
@@ -219,6 +293,7 @@ private fun CreateOption(
     label: String,
     filled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     icon: @Composable (Color) -> Unit,
 ) {
     val palette = lhPalette()
@@ -227,7 +302,7 @@ private fun CreateOption(
     val ink = if (filled) palette.background else palette.foreground
     LhPressable(
         onClick = onClick,
-        modifier = Modifier.clip(pill),
+        modifier = modifier.clip(pill),
         shape = pill,
         restColor = container,
         pressedColor = container.copy(alpha = 0.85f),

@@ -36,8 +36,8 @@ import com.learnharness.android.ui.model.ComposerState
 
 /**
  * The chat composer, ported from `components/composer.tsx`:
- * `rounded-2xl border bg-card` shell, a 6dp content row with the field,
- * the paperclip, and the 40dp trailing button (concentric 10dp radius).
+ * `rounded-2xl border bg-card` shell, an 8dp content row with the field and
+ * the 48dp icon buttons (concentric 8dp radius: 16 - 8).
  *
  * Phone behavior: the trailing button keeps the desktop's precedence - a
  * running turn with an empty draft is Stop, typed text turns it back into
@@ -57,6 +57,8 @@ fun ChatComposer(
 ) {
     val palette = lhPalette()
     val shape = RoundedCornerShape(LhRadius.xl)
+    // Concentric insets: shell 16 = row inset 8 + button radius 8.
+    val buttonShape = RoundedCornerShape(LhRadius.md)
     // The desktop `enterAction` fold: the button and the IME action share one lane.
     val act: () -> Unit = {
         when (state.action) {
@@ -76,9 +78,9 @@ fun ChatComposer(
             AttachmentStrip(state.attachments, onRemoveAttachment)
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(LhSpacing.x2),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LhSpacing.x1),
         ) {
             ComposerInput(state, onValueChange, act, Modifier.weight(1f))
             if (onDictate != null) {
@@ -86,6 +88,7 @@ fun ChatComposer(
                     description = "Dictate",
                     onClick = onDictate,
                     enabled = !state.starting,
+                    shape = buttonShape,
                     pressedBackground = palette.accent,
                 ) {
                     MicGlyph(tint = palette.mutedForeground)
@@ -95,26 +98,39 @@ fun ChatComposer(
                 description = "Attach files",
                 onClick = onAttach,
                 enabled = !state.starting,
+                shape = buttonShape,
                 pressedBackground = palette.accent,
             ) {
                 PaperclipGlyph(tint = palette.mutedForeground)
             }
             val action = state.action
             val stop = action == ComposerAction.STOP
+            val sendEnabled = !state.starting && (stop || action == ComposerAction.SEND)
+            // A disabled send drops to the border fill instead of a 40% white
+            // disc, so a waiting turn cannot be mistaken for a live action.
             LhIconButton(
                 description = if (stop) "Stop" else "Send",
                 onClick = act,
-                enabled = !state.starting && (stop || action == ComposerAction.SEND),
-                background = if (stop) palette.card else palette.foreground,
+                enabled = sendEnabled,
+                shape = buttonShape,
+                background = when {
+                    stop -> palette.card
+                    sendEnabled -> palette.foreground
+                    else -> palette.border
+                },
                 pressedBackground = if (stop) palette.accent else palette.foreground,
             ) {
-                if (stop) StopGlyph(tint = palette.foreground) else SendGlyph(tint = palette.background)
+                if (stop) {
+                    StopGlyph(tint = palette.foreground)
+                } else {
+                    SendGlyph(tint = if (sendEnabled) palette.background else palette.mutedForeground)
+                }
             }
         }
     }
 }
 
-/** The field: prose style, 40dp minimum, growing to six lines. */
+/** The field: 48dp minimum, growing to six lines. */
 // The String overload is deprecated in favor of TextFieldState. This slice's
 // contract is a hoisted plain-string draft (one source of truth in
 // ComposerState); owning a TextFieldState inside the field would duplicate it.
@@ -142,7 +158,9 @@ private fun ComposerInput(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    // 12dp vertical centers one line in the 48dp field and still
+                    // grows cleanly to six lines.
+                    .padding(horizontal = LhSpacing.x3, vertical = LhSpacing.x3),
                 contentAlignment = Alignment.TopStart,
             ) {
                 if (state.value.isEmpty()) {
@@ -171,8 +189,8 @@ private fun AttachmentStrip(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(start = 6.dp, top = 6.dp, end = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(start = LhSpacing.x2, top = LhSpacing.x2, end = LhSpacing.x2),
+        horizontalArrangement = Arrangement.spacedBy(LhSpacing.x1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         attachments.forEach { attachment ->
@@ -183,7 +201,7 @@ private fun AttachmentStrip(
                     .border(1.dp, palette.border, chipShape)
                     .padding(start = LhSpacing.x2, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LhSpacing.x1),
             ) {
                 LhText(
                     text = attachment.label,
