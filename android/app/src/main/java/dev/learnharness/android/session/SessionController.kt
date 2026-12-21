@@ -399,7 +399,7 @@ class SessionController(
         session.rows = SessionTranscript.rows(messages)
         session.phase = SessionTranscript.phase(messages)
         updateChat(chatId) {
-            it.copy(title = session.record.title, phase = session.phase, rows = session.rows)
+            it.copy(title = session.record.title, kind = SessionKind.fromWire(session.record.kind.wire), phase = session.phase, rows = session.rows)
         }
     }
 

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import com.learnharness.android.ui.components.LhPressable
+import com.learnharness.android.ui.components.PracticeDock
 import com.learnharness.android.ui.components.QuestionDock
 import com.learnharness.android.ui.components.ChatComposer
 import com.learnharness.android.ui.components.ErrorRow
@@ -74,6 +75,8 @@ fun ChatScreen(
     onRemoveAttachment: (String) -> Unit,
     onOpenModelPicker: () -> Unit = {},
     onAnswerQuestion: (String) -> Unit = {},
+    onSubmitThinking: (String) -> Unit = {},
+    onNextProblem: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
@@ -148,6 +151,23 @@ fun ChatScreen(
                         question = pending,
                         streaming = state.streaming != null,
                         onAnswer = onAnswerQuestion,
+                    )
+                }
+            }
+            val practiceTail = remember(state.rows, state.kind) {
+                dev.learnharness.android.session.practiceTail(state.rows, state.kind)
+            }
+            if (practiceTail.pending != null || practiceTail.concluded != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
+                ) {
+                    PracticeDock(
+                        tail = practiceTail,
+                        streaming = state.streaming != null,
+                        onSubmitThinking = onSubmitThinking,
+                        onNextProblem = onNextProblem,
                     )
                 }
             }
