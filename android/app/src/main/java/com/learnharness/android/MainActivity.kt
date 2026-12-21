@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import com.learnharness.android.ui.components.FloatingChrome
 import com.learnharness.android.ui.screens.ChatScreen
 import com.learnharness.android.ui.screens.SessionListScreen
+import com.learnharness.android.ui.screens.ModelPickerScreen
 import com.learnharness.android.ui.screens.SettingsScreen
 import com.learnharness.android.ui.theme.ColorSchemePreference
 import com.learnharness.android.ui.theme.FontChoices
@@ -43,12 +44,16 @@ import com.learnharness.android.ui.theme.wallpaperSeedColor
 import dev.learnharness.android.persistence.KeystoreAuthStore
 import dev.learnharness.android.persistence.LearnharnessDatabase
 import dev.learnharness.android.persistence.RoomChatStore
+import dev.learnharness.android.providers.ChatProviderFactory
+import dev.learnharness.android.session.ModelPickerState
 import dev.learnharness.android.session.SessionController
+import dev.learnharness.android.session.answerPendingQuestion
+import dev.learnharness.android.session.catalogSource
 import learnharness.contracts.ChatKind
 import learnharness.providers.openai.OkHttpTransport
 import okhttp3.OkHttpClient
 
-private enum class Screen { LIST, CHAT, SETTINGS }
+private enum class Screen { LIST, CHAT, SETTINGS, PICKER }
 
 // Host: the session layer over Room and the provider transport.
 class MainActivity : ComponentActivity() {
@@ -79,18 +84,35 @@ class MainActivity : ComponentActivity() {
                 typography = LearnharnessTypography(fonts = fontChoices),
             ) {
                 var screen by remember { mutableStateOf(Screen.LIST) }
+                val db = remember { LearnharnessDatabase.open(this@MainActivity) }
+                val chatStore = remember(db) { RoomChatStore(db) }
+                val authStore = remember(db) { KeystoreAuthStore(db) }
                 val controller = remember {
-                    val db = LearnharnessDatabase.open(this@MainActivity)
-                    val chatStore = RoomChatStore(db)
                     SessionController(
                         chatStore = chatStore,
                         summaries = { chatStore.listChats() },
-                        authStore = KeystoreAuthStore(db),
+                        authStore = authStore,
                         transport = OkHttpTransport(client = OkHttpClient()),
                         defaultModel = "gpt-4o-mini",
                     )
                 }
                 LaunchedEffect(controller) { controller.load() }
+                val activeChatId by controller.activeChatId.collectAsState()
+                var pickerSettings by remember { mutableStateOf<learnharness.contracts.ChatSettings?>(null) }
+                LaunchedEffect(activeChatId) {
+                    pickerSettings = activeChatId?.let { chatStore.getChat(it)?.settings }
+                }
+                val modelPicker = remember(activeChatId, pickerSettings) {
+                    ModelPickerState(
+                        providerId = "openai",
+                        catalogSource = ChatProviderFactory().catalogSource(authStore),
+                        initialSettings = pickerSettings,
+                        persistSettings = { settings ->
+                            activeChatId?.let { chatStore.saveSettings(it, settings) }
+                        },
+                    )
+                }
+                LaunchedEffect(screen) { if (screen == Screen.PICKER) modelPicker.load() }
                 val sessionList by controller.listState.collectAsState()
                 val chat by controller.activeChat.collectAsState()
                 var searchSignal by remember { mutableStateOf(0) }
@@ -114,6 +136,13 @@ class MainActivity : ComponentActivity() {
                     label = "screen",
                 ) { current ->
                     when (current) {
+                        Screen.PICKER -> ModelPickerScreen(
+                            state = modelPicker.state.collectAsState().value,
+                            onBack = { screen = Screen.CHAT },
+                            onQueryChange = { modelPicker.setQuery(it) },
+                            onSelect = { modelPicker.select(it) },
+                            onRetry = { modelPicker.load() },
+                        )
                         Screen.SETTINGS -> SettingsScreen(
                             fonts = fontChoices,
                             onFontsChange = {
@@ -145,6 +174,8 @@ class MainActivity : ComponentActivity() {
                             onComposerValueChange = { controller.updateComposer(it) },
                             onSend = { controller.send(chat.composer.value) },
                             onStop = { controller.stop() },
+                            onOpenModelPicker = { screen = Screen.PICKER },
+                            onAnswerQuestion = { controller.answerPendingQuestion(it) },
                             onAttach = {},
                             onRemoveAttachment = {},
                         )
@@ -152,7 +183,7 @@ class MainActivity : ComponentActivity() {
                 }
                 AnimatedVisibility(
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    visible = screen != Screen.CHAT,
+                    visible = screen == Screen.LIST || screen == Screen.SETTINGS,
                     enter = fadeIn(spring()) + slideInVertically(spring()) { it / 2 },
                     exit = fadeOut(spring()) + slideOutVertically(spring()) { it / 2 },
                 ) {
