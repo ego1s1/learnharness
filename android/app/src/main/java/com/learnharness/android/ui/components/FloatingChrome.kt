@@ -52,7 +52,9 @@ import com.learnharness.android.ui.design.uiStyle
 @Composable
 fun FloatingChrome(
     settingsSelected: Boolean,
+    graphSelected: Boolean = false,
     onHome: () -> Unit,
+    onGraph: () -> Unit = {},
     onSettings: () -> Unit,
     onSearch: () -> Unit,
     onNewTeaching: () -> Unit,
@@ -106,7 +108,7 @@ fun FloatingChrome(
                 // pill, the plus button, or anything else on screen.
                 Row(
                     modifier = Modifier
-                        .width(196.dp)
+                        .width(260.dp)
                         .clip(pill)
                         .background(palette.background)
                         .border(1.dp, palette.border, pill)
@@ -115,10 +117,16 @@ fun FloatingChrome(
                 ) {
                     NavDestination(
                         label = "Home",
-                        selected = !settingsSelected,
+                        selected = !settingsSelected && !graphSelected,
                         onClick = onHome,
                         modifier = Modifier.weight(1f),
                     ) { tint -> HomeGlyph(tint = tint, dimension = 20.dp) }
+                    NavDestination(
+                        label = "Graph",
+                        selected = graphSelected,
+                        onClick = onGraph,
+                        modifier = Modifier.weight(1f),
+                    ) { tint -> GraphGlyph(tint = tint, dimension = 20.dp) }
                     NavDestination(
                         label = "Settings",
                         selected = settingsSelected,

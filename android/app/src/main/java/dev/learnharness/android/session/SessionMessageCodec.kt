@@ -27,6 +27,7 @@ import learnharness.contracts.LhUserMessage
 import learnharness.contracts.LhUserText
 import learnharness.providers.openai.ChatMessage
 import learnharness.providers.openai.ChatRole
+import learnharness.providers.openai.ToolCall
 
 /**
  * JSON codec for the messages the session layer writes, plus the request
@@ -95,10 +96,11 @@ object SessionMessageCodec {
     fun decodeAll(raw: List<RawJson>): List<LhMessage> = raw.mapNotNull(::decode)
 
     /**
-     * The stored history as provider request messages. Markers are UI-only and
-     * never model input. Tool results are skipped in this round: the request
-     * shape cannot replay their originating tool calls, and an orphan tool
-     * message is rejected by OpenAI-compatible providers.
+     * The stored history as provider request messages, in record order.
+     * Markers are UI-only and never model input. An assistant message replays
+     * its text plus every tool call block, and each tool result follows it as
+     * a `tool` message carrying the originating call id, so a recorded tool
+     * exchange goes back to the model exactly as it happened.
      */
     fun requestMessages(raw: List<RawJson>): List<ChatMessage> =
         decodeAll(raw).mapNotNull { message ->
@@ -110,10 +112,29 @@ object SessionMessageCodec {
                 is LhAssistantMessage -> ChatMessage(
                     role = ChatRole.ASSISTANT,
                     content = SessionTranscript.textOf(message.content).ifEmpty { null },
+                    toolCalls = message.content.filterIsInstance<LhToolCallBlock>().map(::toolCall),
                 )
-                is LhToolResultMessage, is LhMarkerMessage -> null
+                is LhToolResultMessage -> ChatMessage(
+                    role = ChatRole.TOOL,
+                    content = SessionTranscript.textOf(message.content),
+                    toolCallId = message.toolCallId,
+                    name = message.toolName,
+                )
+                is LhMarkerMessage -> null
             }
         }
+
+    /** A recorded call as its wire replay: arguments stay JSON text. */
+    private fun toolCall(block: LhToolCallBlock): ToolCall = ToolCall(
+        id = block.id,
+        name = block.name,
+        arguments = when (val arguments = block.arguments) {
+            null -> "{}"
+            is String -> arguments
+            is JsonElement -> arguments.toString()
+            else -> JsonPrimitive(arguments.toString()).toString()
+        },
+    )
 
     // ─── encoding ───────────────────────────────────────────────────────
 

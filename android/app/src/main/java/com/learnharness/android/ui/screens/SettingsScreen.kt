@@ -35,6 +35,9 @@ import com.learnharness.android.ui.theme.ColorSchemePreference
 import com.learnharness.android.ui.theme.FontChoices
 import com.learnharness.android.ui.theme.MonoFont
 import com.learnharness.android.ui.theme.TitleSerifFont
+import learnharness.contracts.ThinkingLevel
+import learnharness.contracts.BackgroundModelRole
+import dev.learnharness.android.session.SettingsUiState
 
 private const val PREVIEW = "An open cover is a family of open sets."
 
@@ -46,6 +49,16 @@ fun SettingsScreen(
     colorPreference: ColorSchemePreference,
     onColorPreferenceChange: (ColorSchemePreference) -> Unit,
     monetAvailable: Boolean,
+    sectionsState: SettingsUiState? = null,
+    onConcurrencyCommit: (String) -> Unit = {},
+    onRoleModelCommit: (BackgroundModelRole, String, String) -> Unit = { _, _, _ -> },
+    onRoleThinkingPick: (BackgroundModelRole, ThinkingLevel?) -> Unit = { _, _ -> },
+    onProviderKeySave: (String, String) -> Unit = { _, _ -> },
+    onProviderKeyRemove: (String) -> Unit = {},
+    onGraphEnabledChange: (Boolean) -> Unit = {},
+    onGraphRenderingChange: (Boolean) -> Unit = {},
+    onDictationEnginePick: (String) -> Unit = {},
+    onDictationLanguageCommit: (String) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -110,6 +123,21 @@ fun SettingsScreen(
                 LhText(
                     text = "Monet needs Android 12 or newer with a live wallpaper colour. This device did not provide one, so Desktop applies.",
                     style = uiStyle(LhType.sm, palette.mutedForeground),
+                )
+            }
+            if (sectionsState != null) {
+                Spacer(Modifier.height(LhSpacing.x6))
+                SettingsSections(
+                    state = sectionsState,
+                    onConcurrencyCommit = onConcurrencyCommit,
+                    onRoleModelCommit = onRoleModelCommit,
+                    onRoleThinkingPick = onRoleThinkingPick,
+                    onProviderKeySave = onProviderKeySave,
+                    onProviderKeyRemove = onProviderKeyRemove,
+                    onGraphEnabledChange = onGraphEnabledChange,
+                    onGraphRenderingChange = onGraphRenderingChange,
+                    onDictationEnginePick = onDictationEnginePick,
+                    onDictationLanguageCommit = onDictationLanguageCommit,
                 )
             }
             Spacer(Modifier.height(110.dp))

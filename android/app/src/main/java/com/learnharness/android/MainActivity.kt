@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import com.learnharness.android.ui.components.FloatingChrome
 import com.learnharness.android.ui.screens.ChatScreen
 import com.learnharness.android.ui.screens.SessionListScreen
+import com.learnharness.android.ui.screens.GraphScreen
 import com.learnharness.android.ui.screens.ModelPickerScreen
 import com.learnharness.android.ui.screens.SettingsScreen
 import com.learnharness.android.ui.theme.ColorSchemePreference
@@ -51,13 +52,16 @@ import dev.learnharness.android.session.SessionController
 import dev.learnharness.android.session.answerPendingQuestion
 import dev.learnharness.android.session.catalogSource
 import dev.learnharness.android.session.folderListState
+import dev.learnharness.android.session.GraphDaoSource
+import dev.learnharness.android.session.GraphListState
+import dev.learnharness.android.session.SettingsState
 import dev.learnharness.android.session.requestNextProblem
 import dev.learnharness.android.persistence.RoomSettingsStore
 import learnharness.contracts.ChatKind
 import learnharness.providers.openai.OkHttpTransport
 import okhttp3.OkHttpClient
 
-private enum class Screen { LIST, CHAT, SETTINGS, PICKER }
+private enum class Screen { LIST, GRAPH, CHAT, SETTINGS, PICKER }
 
 // Host: the session layer over Room and the provider transport.
 class MainActivity : ComponentActivity() {
@@ -96,6 +100,8 @@ class MainActivity : ComponentActivity() {
                     RoomSettingsStore(db).folderListState(activityScope)
                 }
                 LaunchedEffect(folderHolder) { folderHolder.load() }
+                val settingsHolder = remember(db) { SettingsState(RoomSettingsStore(db), authStore, activityScope) }
+                val graphHolder = remember(db) { GraphListState(GraphDaoSource(db.graphDao())) }
                 val folderState by folderHolder.state.collectAsState()
                 val controller = remember {
                     SessionController(
@@ -122,7 +128,14 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                LaunchedEffect(screen) { if (screen == Screen.PICKER) modelPicker.load() }
+                LaunchedEffect(screen) {
+                    when (screen) {
+                        Screen.PICKER -> modelPicker.load()
+                        Screen.SETTINGS -> settingsHolder.load()
+                        Screen.GRAPH -> graphHolder.load()
+                        else -> Unit
+                    }
+                }
                 val sessionList by controller.listState.collectAsState()
                 val chat by controller.activeChat.collectAsState()
                 var searchSignal by remember { mutableStateOf(0) }
@@ -153,6 +166,13 @@ class MainActivity : ComponentActivity() {
                             onSelect = { modelPicker.select(it) },
                             onRetry = { modelPicker.load() },
                         )
+                        Screen.GRAPH -> GraphScreen(
+                            state = graphHolder.state.collectAsState().value,
+                            onBack = { screen = Screen.LIST },
+                            onQueryChange = { graphHolder.setQuery(it) },
+                            onOpenChain = { graphHolder.selectChain(it.id) },
+                            onRetry = { graphHolder.load() },
+                        )
                         Screen.SETTINGS -> SettingsScreen(
                             fonts = fontChoices,
                             onFontsChange = {
@@ -165,6 +185,16 @@ class MainActivity : ComponentActivity() {
                                 FontChoicesStore.saveColorScheme(this@MainActivity, it)
                             },
                             monetAvailable = seed != null,
+                            sectionsState = settingsHolder.state.collectAsState().value,
+                            onConcurrencyCommit = { settingsHolder.setWorkerRequestConcurrency(it.toIntOrNull()) },
+                            onRoleModelCommit = { role, provider, model -> settingsHolder.setRoleModel(role, provider, model) },
+                            onRoleThinkingPick = { role, level -> settingsHolder.setRoleThinking(role, level) },
+                            onProviderKeySave = { envVar, value -> settingsHolder.setProviderKey(envVar, value) },
+                            onProviderKeyRemove = { settingsHolder.removeProviderKey(it) },
+                            onGraphEnabledChange = { settingsHolder.setGraphEnabled(it) },
+                            onGraphRenderingChange = { settingsHolder.setGraphRendering(it) },
+                            onDictationEnginePick = { settingsHolder.setDictationEngine(it) },
+                            onDictationLanguageCommit = { settingsHolder.setDictationLanguage(it) },
                             onBack = { screen = Screen.LIST },
                         )
                         Screen.LIST -> SessionListScreen(
@@ -197,12 +227,14 @@ class MainActivity : ComponentActivity() {
                 }
                 AnimatedVisibility(
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    visible = screen == Screen.LIST || screen == Screen.SETTINGS,
+                    visible = screen == Screen.LIST || screen == Screen.SETTINGS || screen == Screen.GRAPH,
                     enter = fadeIn(spring()) + slideInVertically(spring()) { it / 2 },
                     exit = fadeOut(spring()) + slideOutVertically(spring()) { it / 2 },
                 ) {
                     FloatingChrome(
                         settingsSelected = screen == Screen.SETTINGS,
+                        graphSelected = screen == Screen.GRAPH,
+                        onGraph = { screen = Screen.GRAPH },
                         onHome = { screen = Screen.LIST },
                         onSettings = { screen = Screen.SETTINGS },
                         onSearch = { screen = Screen.LIST; searchSignal++ },

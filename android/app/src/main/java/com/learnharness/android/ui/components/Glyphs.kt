@@ -84,6 +84,19 @@ fun HomeGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp)
     }
 }
 
+/** Three nodes and their links: the graph destination. */
+@Composable
+fun GraphGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp) {
+    Glyph(tint, modifier.size(dimension), 1.5.dp) { stroke ->
+        drawLine(tint, point(0.28f, 0.30f), point(0.72f, 0.42f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.28f, 0.30f), point(0.48f, 0.74f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.72f, 0.42f), point(0.48f, 0.74f), stroke.width, StrokeCap.Round)
+        drawCircle(tint, radius = size.minDimension * 0.10f, center = point(0.28f, 0.30f), style = stroke)
+        drawCircle(tint, radius = size.minDimension * 0.10f, center = point(0.72f, 0.42f), style = stroke)
+        drawCircle(tint, radius = size.minDimension * 0.10f, center = point(0.48f, 0.74f), style = stroke)
+    }
+}
+
 /** The magnifier: the sessions search field's leading glyph. */
 @Composable
 fun SearchGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 12.dp) {
