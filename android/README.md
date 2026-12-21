@@ -49,6 +49,30 @@ the toolkit here:
 - `lh-cmu` is the desktop CMU Serif bold cut, bundled from
   `public/fonts/cmunbx.ttf` as `res/font/lh_cmu.ttf`.
 
+## Core contracts and persistence
+
+Two ported layers sit beside the scaffold:
+
+- `app/src/main/java/learnharness/contracts/` - the PR-2 Kotlin core
+  contracts (settings, chat records, plan, events, graph usage). Pure Kotlin;
+  the only platform class is `MessageDigest` in `Platform.kt`.
+- `app/src/main/java/dev/learnharness/` - the PR-3 persistence wiring:
+  Room entities/DAOs/database (`android/persistence/`), the storage ports
+  (`core/ports/Ports.kt`, exact JSON text in, exact JSON text out) and the
+  minimal adapters `RoomChatStore`, `RoomSettingsStore` and
+  `KeystoreAuthStore` (AES-GCM rows in Room, wrapping key in the Android
+  Keystore). `ContractJson` projects stored JSON into the contracts.
+
+Room schemas are exported to `app/schemas/` (KSP `room.schemaLocation`).
+`android.disallowKotlinSourceSets=false` in `gradle.properties` is required
+because KSP registers generated sources through the Kotlin source-set DSL,
+which AGP 9's built-in Kotlin forbids by default.
+
+Unit tests (`./gradlew testDebugUnitTest`) read the real records in
+`../tests/fixtures/golden-data`: pure projection tests plus Robolectric tests
+against an in-memory Room database. The Keystore adapter compiles but needs a
+device to run.
+
 ## CI
 
 `.github/workflows/ci.yml` does not yet build Android. It needs a job that sets
