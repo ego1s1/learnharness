@@ -52,6 +52,7 @@ fun ChatComposer(
     onStop: () -> Unit,
     onAttach: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
+    onDictate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
@@ -80,6 +81,16 @@ fun ChatComposer(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ComposerInput(state, onValueChange, act, Modifier.weight(1f))
+            if (onDictate != null) {
+                LhIconButton(
+                    description = "Dictate",
+                    onClick = onDictate,
+                    enabled = !state.starting,
+                    pressedBackground = palette.accent,
+                ) {
+                    MicGlyph(tint = palette.mutedForeground)
+                }
+            }
             LhIconButton(
                 description = "Attach files",
                 onClick = onAttach,

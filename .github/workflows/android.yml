@@ -1,0 +1,65 @@
+name: Android
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - "scripts/check-android-contracts.mjs"
+      - "docs/android-sync.md"
+      - "src/core/**"
+  pull_request:
+    paths:
+      - "android/**"
+      - "scripts/check-android-contracts.mjs"
+      - "docs/android-sync.md"
+      - "src/core/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android unit tests, build, lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # JDK 21 (temurin) also caches the Gradle wrapper and dependency caches.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      # Exports ANDROID_HOME / ANDROID_SDK_ROOT and accepts SDK licenses.
+      - uses: android-actions/setup-android@v3
+
+      # compileSdk 37 with compileSdkMinor 2; build tools the AGP build uses.
+      - name: Install SDK platform and build tools
+        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      - name: Check Android contracts against the TypeScript contracts
+        run: node scripts/check-android-contracts.mjs
+
+      # JAVA_HOME (setup-java) and ANDROID_HOME (setup-android) are already
+      # exported into this step's environment.
+      - name: Unit tests, debug build, lint
+        working-directory: android
+        run: ./gradlew testDebugUnitTest assembleDebug lintDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: learnharness-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+          if-no-files-found: error

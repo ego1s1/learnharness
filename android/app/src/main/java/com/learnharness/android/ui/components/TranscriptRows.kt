@@ -105,12 +105,9 @@ private fun UserRow(row: TranscriptRow.User, modifier: Modifier) {
                 text = row.text,
                 style = uiStyle(LhType.lg, palette.foreground),
             )
-            if (row.imageCount > 0) {
+            if (row.images.isNotEmpty() || row.imageCount > 0) {
                 Spacer(Modifier.height(4.dp))
-                LhText(
-                    text = if (row.imageCount == 1) "[image attached]" else "[${row.imageCount} images attached]",
-                    style = uiStyle(LhType.xs, palette.mutedForeground),
-                )
+                SubmittedImages(images = row.images, imageCount = row.imageCount)
             }
         }
     }

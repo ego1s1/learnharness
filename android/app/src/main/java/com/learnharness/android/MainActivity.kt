@@ -1,9 +1,14 @@
 package com.learnharness.android
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +28,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,11 +61,25 @@ import dev.learnharness.android.session.catalogSource
 import dev.learnharness.android.session.folderListState
 import dev.learnharness.android.session.GraphDaoSource
 import dev.learnharness.android.session.GraphListState
+import dev.learnharness.android.session.ExtraSettingsState
+import dev.learnharness.android.session.PluginRecordSource
+import com.learnharness.android.ui.model.ComposerAttachment
+import dev.learnharness.android.session.AndroidSpeechRecognizer
+import dev.learnharness.android.session.AttachmentResult
+import dev.learnharness.android.session.ByteSource
+import dev.learnharness.android.session.DictationState
 import dev.learnharness.android.session.SettingsState
+import dev.learnharness.android.session.prepareAttachment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import learnharness.contracts.ImageSnapshot
+import java.util.UUID
 import dev.learnharness.android.session.requestNextProblem
 import dev.learnharness.android.persistence.RoomSettingsStore
 import learnharness.contracts.ChatKind
 import learnharness.providers.openai.OkHttpTransport
+import learnharness.providers.openai.OpenAiConfig
 import okhttp3.OkHttpClient
 
 private enum class Screen { LIST, GRAPH, CHAT, SETTINGS, PICKER }
@@ -101,6 +122,16 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(folderHolder) { folderHolder.load() }
                 val settingsHolder = remember(db) { SettingsState(RoomSettingsStore(db), authStore, activityScope) }
+                val extraSettingsHolder = remember(db) {
+                    ExtraSettingsState(
+                        RoomSettingsStore(db),
+                        object : PluginRecordSource {
+                            override suspend fun installedPlugins(): List<dev.learnharness.android.session.PluginRecord> =
+                                emptyList()
+                        },
+                        activityScope,
+                    )
+                }
                 val graphHolder = remember(db) { GraphListState(GraphDaoSource(db.graphDao())) }
                 val folderState by folderHolder.state.collectAsState()
                 val controller = remember {
@@ -109,18 +140,70 @@ class MainActivity : ComponentActivity() {
                         summaries = { chatStore.listChats() },
                         authStore = authStore,
                         transport = OkHttpTransport(client = OkHttpClient()),
+                        apiKeyNames = listOf("OPENCODE_API_KEY", "OPENAI_API_KEY"),
+                        transportForEnvVar = { envVar ->
+                            val http = OkHttpClient()
+                            if (envVar == "OPENCODE_API_KEY") {
+                                OkHttpTransport(OpenAiConfig("https://opencode.ai/inference/go/openai/v1"), http)
+                            } else {
+                                OkHttpTransport(client = http)
+                            }
+                        },
                         defaultModel = "gpt-4o-mini",
                     )
                 }
                 LaunchedEffect(controller) { controller.load() }
+                val dictation = remember { DictationState(AndroidSpeechRecognizer(this@MainActivity)) }
+                DisposableEffect(dictation) { onDispose { dictation.destroy() } }
+                var pendingImages by remember { mutableStateOf<List<Pair<ComposerAttachment, ImageSnapshot>>>(emptyList()) }
+                var attachmentError by remember { mutableStateOf<String?>(null) }
+                val composeScope = rememberCoroutineScope()
+                val micPermission = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) { granted -> if (granted) dictation.start() }
+                val startDictation = {
+                    if (ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        dictation.start()
+                    } else {
+                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+                val imagePicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.GetContent(),
+                ) { uri ->
+                    if (uri != null) {
+                        composeScope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                val bytes = runCatching {
+                                    this@MainActivity.contentResolver.openInputStream(uri)?.readBytes()
+                                }.getOrNull() ?: ByteArray(0)
+                                prepareAttachment(ByteSource { bytes })
+                            }
+                            when (result) {
+                                is AttachmentResult.Accepted -> {
+                                    pendingImages = pendingImages + (
+                                        ComposerAttachment(id = UUID.randomUUID().toString(), label = "Image") to result.snapshot
+                                    )
+                                    attachmentError = null
+                                }
+                                is AttachmentResult.Refused -> attachmentError = result.refusal.message
+                            }
+                        }
+                    }
+                }
                 val activeChatId by controller.activeChatId.collectAsState()
                 var pickerSettings by remember { mutableStateOf<learnharness.contracts.ChatSettings?>(null) }
                 LaunchedEffect(activeChatId) {
                     pickerSettings = activeChatId?.let { chatStore.getChat(it)?.settings }
                 }
-                val modelPicker = remember(activeChatId, pickerSettings) {
+                var pickerProvider by remember { mutableStateOf("openai") }
+                val modelPicker = remember(activeChatId, pickerSettings, pickerProvider) {
                     ModelPickerState(
-                        providerId = "openai",
+                        providerId = pickerProvider,
                         catalogSource = ChatProviderFactory().catalogSource(authStore),
                         initialSettings = pickerSettings,
                         persistSettings = { settings ->
@@ -128,16 +211,30 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                LaunchedEffect(screen) {
+                LaunchedEffect(screen, modelPicker) {
                     when (screen) {
-                        Screen.PICKER -> modelPicker.load()
-                        Screen.SETTINGS -> settingsHolder.load()
+                        Screen.PICKER -> {
+                            val vars = runCatching { authStore.authVars() }.getOrDefault(emptyMap())
+                            pickerProvider = if (vars["OPENCODE_API_KEY"].isNullOrBlank()) "openai" else "opencode-go"
+                            modelPicker.load()
+                        }
+                        Screen.SETTINGS -> {
+                            settingsHolder.load()
+                            extraSettingsHolder.load()
+                        }
                         Screen.GRAPH -> graphHolder.load()
                         else -> Unit
                     }
                 }
                 val sessionList by controller.listState.collectAsState()
                 val chat by controller.activeChat.collectAsState()
+                val currentChat by rememberUpdatedState(chat)
+                LaunchedEffect(dictation) {
+                    dictation.finals.collect { finalText ->
+                        val current = currentChat.composer.value
+                        controller.updateComposer(if (current.isBlank()) finalText else current.trimEnd() + " " + finalText)
+                    }
+                }
                 var searchSignal by remember { mutableStateOf(0) }
                 BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
                 Box(Modifier.fillMaxSize()) {
@@ -195,6 +292,13 @@ class MainActivity : ComponentActivity() {
                             onGraphRenderingChange = { settingsHolder.setGraphRendering(it) },
                             onDictationEnginePick = { settingsHolder.setDictationEngine(it) },
                             onDictationLanguageCommit = { settingsHolder.setDictationLanguage(it) },
+                            extraState = extraSettingsHolder.state.collectAsState().value,
+                            onShortcutEnabledChange = { action, enabled ->
+                                extraSettingsHolder.setShortcutEnabled(action, enabled)
+                            },
+                            onPluginEnabledChange = { id, enabled ->
+                                extraSettingsHolder.setPluginEnabled(id, enabled)
+                            },
                             onBack = { screen = Screen.LIST },
                         )
                         Screen.LIST -> SessionListScreen(
@@ -211,18 +315,36 @@ class MainActivity : ComponentActivity() {
                             onCreateFolder = { folderHolder.createFolder(it) },
                         )
                         Screen.CHAT -> ChatScreen(
-                            state = chat,
+                            state = chat.copy(
+                                composer = chat.composer.copy(attachments = pendingImages.map { it.first }),
+                                attachmentError = attachmentError,
+                            ),
                             onBack = { screen = Screen.LIST },
                             onRetry = { controller.retry() },
                             onComposerValueChange = { controller.updateComposer(it) },
-                            onSend = { controller.send(chat.composer.value) },
+                            onSend = {
+                                if (pendingImages.isEmpty()) {
+                                    controller.send(chat.composer.value)
+                                } else {
+                                    controller.sendWithImages(chat.composer.value, pendingImages.map { it.second })
+                                    pendingImages = emptyList()
+                                    attachmentError = null
+                                }
+                            },
                             onStop = { controller.stop() },
                             onOpenModelPicker = { screen = Screen.PICKER },
                             onAnswerQuestion = { controller.answerPendingQuestion(it) },
                             onSubmitThinking = { controller.send(it) },
                             onNextProblem = { controller.requestNextProblem() },
-                            onAttach = {},
-                            onRemoveAttachment = {},
+                            onAttach = { imagePicker.launch("image/*") },
+                            onRemoveAttachment = { id ->
+                                pendingImages = pendingImages.filter { it.first.id != id }
+                            },
+                            dictationStatus = dictation.status.collectAsState().value,
+                            dictationTranscript = dictation.transcript.collectAsState().value,
+                            onDictateStart = { startDictation() },
+                            onDictateStop = { dictation.stop() },
+                            onDictateRetry = { startDictation() },
                         )
                     }
                 }

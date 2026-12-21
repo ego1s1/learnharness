@@ -108,6 +108,12 @@ object SessionMessageCodec {
                 is LhUserMessage -> ChatMessage(
                     role = ChatRole.USER,
                     content = SessionTranscript.userText(message.content),
+                    imageDataUrls = (message.content as? LhUserBlocks)
+                        ?.blocks
+                        ?.filterIsInstance<LhImageBlock>()
+                        ?.filter { it.data.isNotBlank() }
+                        ?.map { "data:${it.mimeType};base64,${it.data}" }
+                        ?: emptyList(),
                 )
                 is LhAssistantMessage -> ChatMessage(
                     role = ChatRole.ASSISTANT,

@@ -60,10 +60,12 @@ data class ToolLoopResult(
  * registered tools' [ToolExecutor]s.
  *
  * Each round accumulates one assistant message (text plus tool-call
- * fragments), appends it to the turn, runs every call, and sends the results
- * back in the next request. The turn ends at the first assistant message with
- * no calls, at a stream failure, or at the [maxSteps] guard, which settles
- * with [ToolLoopResult.error] instead of looping forever.
+ * fragments) and streams both kinds of fragment out live ([onTextDelta],
+ * [onToolCall]); the message is appended to the turn only when the round
+ * settles. Every call then runs, and the results go back in the next request.
+ * The turn ends at the first assistant message with no calls, at a stream
+ * failure, or at the [maxSteps] guard, which settles with
+ * [ToolLoopResult.error] instead of looping forever.
  *
  * Everything is injectable ([newMessageId], [now]) and no I/O happens here, so
  * the loop is deterministic under test.
@@ -87,6 +89,17 @@ class ToolLoop(
      * default keeps the loop silent.
      */
     private val onTextDelta: suspend (String) -> Unit = {},
+    /** Stamped on every request; providers such as OpenCode Go route on it. */
+    private val sessionId: String? = null,
+    /**
+     * Called on each tool-call event with the call's accumulated state for
+     * that index: the id and name known so far (null until the provider sends
+     * them) and the JSON arguments text received so far (empty on the call's
+     * first appearance). A [CancellationException] propagates like stream
+     * cancellation; the default keeps the loop silent.
+     */
+    private val onToolCall: suspend (index: Int, id: String?, name: String?, argumentsSoFar: String) -> Unit =
+        { _, _, _, _ -> },
 ) {
     init {
         require(maxSteps > 0) { "maxSteps must be positive, was $maxSteps" }
@@ -114,6 +127,7 @@ class ToolLoop(
                     model = model,
                     messages = requestMessages.toList(),
                     tools = tools.map { it.definition },
+                    sessionId = sessionId,
                 ),
             )
             val assistant = SessionMessageCodec.assistant(
@@ -165,9 +179,13 @@ class ToolLoop(
                         val call = round.calls.getOrPut(event.index) { CallAccumulator() }
                         event.callId?.let { call.id = it }
                         event.name?.let { call.name = it }
+                        onToolCall(event.index, call.id, call.name, call.arguments.toString())
                     }
-                    is ProviderStreamEvent.ToolCallArgumentsDelta ->
-                        round.calls.getOrPut(event.index) { CallAccumulator() }.arguments.append(event.fragment)
+                    is ProviderStreamEvent.ToolCallArgumentsDelta -> {
+                        val call = round.calls.getOrPut(event.index) { CallAccumulator() }
+                        call.arguments.append(event.fragment)
+                        onToolCall(event.index, call.id, call.name, call.arguments.toString())
+                    }
                     is ProviderStreamEvent.Finished -> round.stopReason = event.reason.wire
                     is ProviderStreamEvent.Failed -> {
                         round.failure = event.message

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import com.learnharness.android.ui.components.LhPressable
+import com.learnharness.android.ui.components.DictationBar
 import com.learnharness.android.ui.components.PracticeDock
 import com.learnharness.android.ui.components.QuestionDock
 import com.learnharness.android.ui.components.ChatComposer
@@ -77,6 +78,11 @@ fun ChatScreen(
     onAnswerQuestion: (String) -> Unit = {},
     onSubmitThinking: (String) -> Unit = {},
     onNextProblem: () -> Unit = {},
+    dictationStatus: dev.learnharness.android.session.DictationStatus = dev.learnharness.android.session.DictationStatus.Idle,
+    dictationTranscript: String = "",
+    onDictateStart: () -> Unit = {},
+    onDictateStop: () -> Unit = {},
+    onDictateRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
@@ -154,6 +160,21 @@ fun ChatScreen(
                     )
                 }
             }
+            if (dictationStatus != dev.learnharness.android.session.DictationStatus.Idle) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
+                ) {
+                    DictationBar(
+                        status = dictationStatus,
+                        transcript = dictationTranscript,
+                        onStart = onDictateStart,
+                        onStop = onDictateStop,
+                        onRetry = onDictateRetry,
+                    )
+                }
+            }
             val practiceTail = remember(state.rows, state.kind) {
                 dev.learnharness.android.session.practiceTail(state.rows, state.kind)
             }
@@ -171,6 +192,13 @@ fun ChatScreen(
                     )
                 }
             }
+            if (state.attachmentError != null) {
+                LhText(
+                    text = state.attachmentError,
+                    modifier = Modifier.padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x1),
+                    style = uiStyle(LhType.sm, palette.error),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -185,6 +213,7 @@ fun ChatScreen(
                     onStop = onStop,
                     onAttach = onAttach,
                     onRemoveAttachment = onRemoveAttachment,
+                    onDictate = if (dictationStatus == dev.learnharness.android.session.DictationStatus.Idle) onDictateStart else null,
                 )
             }
         }
