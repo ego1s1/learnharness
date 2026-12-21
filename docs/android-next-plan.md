@@ -93,6 +93,8 @@ Files: `ExtraSettingsState.kt`, `ExtraSettingsSections.kt`, tests.
 
 Parity means every audit row in `docs/android-parity-gaps.md` that the
 plan marks in scope is either SHIPPED with a device screenshot or moved
-to an explicit wontfix list with a reason. Plugins runtime, desktop
-graph force layout, and sherpa-onnx dictation stay wontfix unless the
-operator reopens them.
+to an explicit wontfix list with a reason. Plugins runtime was reopened by the operator
+(Tue Dec 22). The QuickJS compile spike passes its gate: 1.16 MB stripped
+arm64, 16 KB aligned, reproducible. Runtime proof on device remains.
+Graph canvas now uses the desktop-parameter force layout. Sherpa-onnx
+dictation stays wontfix (platform recognizer instead).
