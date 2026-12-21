@@ -101,6 +101,9 @@ fun SettingsScreen(
     onShortcutEnabledChange: (String, Boolean) -> Unit = { _, _ -> },
     onPluginEnabledChange: (String, Boolean) -> Unit = { _, _ -> },
     onOpenPlugin: (String, String) -> Unit = { _, _ -> },
+    importedThemeName: String? = null,
+    themeImportError: String? = null,
+    onImportTheme: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -136,6 +139,9 @@ fun SettingsScreen(
                     onOpen = { section = it },
                 )
                 SettingsSection.APPEARANCE -> AppearanceSettings(
+                    importedThemeName = importedThemeName,
+                    themeImportError = themeImportError,
+                    onImportTheme = onImportTheme,
                     fonts = fonts,
                     onFontsChange = onFontsChange,
                     colorPreference = colorPreference,
@@ -371,6 +377,9 @@ private fun CategoryIcon(section: SettingsSection, tint: Color) {
 
 @Composable
 private fun AppearanceSettings(
+    importedThemeName: String? = null,
+    themeImportError: String? = null,
+    onImportTheme: () -> Unit = {},
     fonts: FontChoices,
     onFontsChange: (FontChoices) -> Unit,
     colorPreference: ColorSchemePreference,
@@ -434,6 +443,13 @@ private fun AppearanceSettings(
                 style = uiStyle(LhType.sm, palette.mutedForeground),
             )
         }
+        Spacer(Modifier.height(LhSpacing.x6))
+        SectionLabel("IMPORTED THEME")
+        com.learnharness.android.ui.components.ThemeImportRow(
+            themeName = importedThemeName ?: "Default",
+            onImport = onImportTheme,
+            error = themeImportError,
+        )
         Spacer(Modifier.height(110.dp))
     }
 }

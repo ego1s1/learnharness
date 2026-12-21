@@ -70,7 +70,10 @@ import dev.learnharness.android.session.AndroidSpeechRecognizer
 import dev.learnharness.android.session.AttachmentResult
 import dev.learnharness.android.session.ByteSource
 import dev.learnharness.android.session.DictationState
+import dev.learnharness.android.session.ImportedTheme
 import dev.learnharness.android.session.SettingsState
+import dev.learnharness.android.session.ThemeImportResult
+import dev.learnharness.android.session.parseThemeImport
 import dev.learnharness.android.session.prepareAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -102,8 +105,10 @@ class MainActivity : ComponentActivity() {
             var colorPreference by remember {
                 mutableStateOf(FontChoicesStore.loadColorScheme(this@MainActivity))
             }
+            var importedTheme by remember { mutableStateOf<ImportedTheme?>(null) }
+            var themeImportError by remember { mutableStateOf<String?>(null) }
             val seed = remember { wallpaperSeedColor(this@MainActivity) }
-            val colors = when (colorPreference) {
+            val colors = importedTheme?.colors ?: when (colorPreference) {
                 ColorSchemePreference.MONET ->
                     systemMonetColors(this@MainActivity)
                         ?: seed?.let { monetColors(it) }
@@ -160,6 +165,27 @@ class MainActivity : ComponentActivity() {
                 val micPermission = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) { granted -> if (granted) dictation.start() }
+                val themePicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.GetContent(),
+                ) { uri ->
+                    if (uri != null) {
+                        composeScope.launch {
+                            val text = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    this@MainActivity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                                }.getOrNull()
+                            }
+                            when (val result = text?.let { parseThemeImport(it) }) {
+                                is ThemeImportResult.Success -> {
+                                    importedTheme = result.theme
+                                    themeImportError = null
+                                }
+                                is ThemeImportResult.Failure -> themeImportError = result.error.message
+                                null -> themeImportError = "Could not read the theme file."
+                            }
+                        }
+                    }
+                }
                 val startDictation = {
                     if (ContextCompat.checkSelfPermission(
                             this@MainActivity,
@@ -302,9 +328,14 @@ class MainActivity : ComponentActivity() {
                             colorPreference = colorPreference,
                             onColorPreferenceChange = {
                                 colorPreference = it
+                                importedTheme = null
+                                themeImportError = null
                                 FontChoicesStore.saveColorScheme(this@MainActivity, it)
                             },
                             monetAvailable = seed != null,
+                            importedThemeName = importedTheme?.name,
+                            themeImportError = themeImportError,
+                            onImportTheme = { themePicker.launch("application/json") },
                             sectionsState = settingsHolder.state.collectAsState().value,
                             onConcurrencyCommit = { settingsHolder.setWorkerRequestConcurrency(it.toIntOrNull()) },
                             onRoleModelCommit = { role, provider, model -> settingsHolder.setRoleModel(role, provider, model) },

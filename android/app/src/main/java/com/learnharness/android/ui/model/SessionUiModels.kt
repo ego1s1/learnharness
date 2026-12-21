@@ -81,14 +81,10 @@ data class SessionListState(
     /** A failed list read; the screen shows it quietly under the filter. */
     val error: String? = null,
 ) {
-    /** The visible rows: the kind filter first, then the title query. */
+    /** The visible rows: kind filter first, then fuzzy rank over title and meta. */
     fun visibleSessions(): List<SessionListItem> {
         val rows = sessions ?: return emptyList()
-        val needle = query.trim()
-        return rows.filter { item ->
-            kindFilter.accepts(item.kind) &&
-                (needle.isEmpty() || item.title.contains(needle, ignoreCase = true))
-        }
+        return dev.learnharness.android.session.rankSessions(rows, query, kindFilter)
     }
 }
 
