@@ -53,16 +53,16 @@ fun systemMonetColors(context: Context): LearnharnessColors? {
     val res = context.resources
     fun tone(palette: String, step: Int): Color? = systemColor(res, "system_${palette}_$step")
 
-    val background = tone("neutral2", 900) ?: tone("neutral1", 900) ?: return null
+    val background = tone("neutral1", 900) ?: return null
     return LearnharnessColors(
         background = background,
         foreground = tone("neutral1", 50) ?: background,
-        muted = tone("neutral2", 800) ?: background,
+        muted = tone("neutral1", 800) ?: background,
         mutedForeground = tone("neutral1", 400) ?: background,
-        // The accent surface carries the wallpaper hue at full strength so
-        // the scheme reads blue (or whatever the wallpaper is), not grey.
-        accent = tone("accent1", 600) ?: tone("neutral1", 700) ?: background,
-        border = tone("neutral2", 600) ?: background,
+        // Muted like the desktop greys. The secondary neutral palette keeps
+        // a whisper of the wallpaper hue without saturated colour blocks.
+        accent = tone("neutral2", 800) ?: tone("neutral1", 700) ?: background,
+        border = tone("neutral1", 600) ?: background,
         lhAccent = tone("accent1", 300) ?: tone("accent1", 500) ?: background,
         lhError = Color(0xFFEF4444),
         lhSuccess = Color(0xFF22C55E),
@@ -118,7 +118,7 @@ fun monetColors(seed: Color): LearnharnessColors {
     val chroma = source.saturation.coerceIn(0.08f, 0.85f)
 
     fun neutralTone(lightness: Float): Color =
-        hslColor(hue, chroma * 0.30f, lightness)
+        hslColor(hue, chroma * 0.14f, lightness)
 
     fun chromaTone(lightness: Float, strength: Float = 1f): Color =
         hslColor(hue, (chroma * strength).coerceIn(0f, 1f), lightness)
@@ -128,7 +128,7 @@ fun monetColors(seed: Color): LearnharnessColors {
         foreground = neutralTone(0.92f),
         muted = neutralTone(0.12f),
         mutedForeground = neutralTone(0.66f),
-        accent = chromaTone(0.35f, 0.7f),
+        accent = neutralTone(0.20f),
         border = neutralTone(0.34f),
         lhAccent = chromaTone(0.80f),
         lhError = Color(0xFFEF4444),
