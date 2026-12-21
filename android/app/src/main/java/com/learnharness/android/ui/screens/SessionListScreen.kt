@@ -178,7 +178,7 @@ private fun SearchField(
     val shape = RoundedCornerShape(LhRadius.sm)
     Box(
         modifier = modifier
-            .height(36.dp)
+            .height(48.dp)
             .clip(shape)
             .background(palette.background)
             .border(1.dp, palette.border, shape),

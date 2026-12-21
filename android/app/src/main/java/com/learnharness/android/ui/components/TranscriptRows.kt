@@ -99,7 +99,11 @@ private fun UserRow(row: TranscriptRow.User, modifier: Modifier) {
                 ),
             )
             Spacer(Modifier.height(4.dp))
-            LhProse(row.text)
+            // Learner text is typed UI text, so sans. Serif is tutor prose only.
+            LhText(
+                text = row.text,
+                style = uiStyle(LhType.lg, palette.foreground),
+            )
             if (row.imageCount > 0) {
                 Spacer(Modifier.height(4.dp))
                 LhText(
@@ -137,7 +141,7 @@ private fun ThinkingBlockView(key: String, block: AssistantBlock.Thinking) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 28.dp),
+                    .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
             ) {
@@ -195,7 +199,7 @@ private fun ToolResultRow(row: TranscriptRow.ToolResult, modifier: Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 32.dp)
+                    .heightIn(min = 48.dp)
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
