@@ -161,6 +161,68 @@ class SessionController(
         }
     }
 
+    /** Renames a session in the store and patches the list row. */
+    fun renameSession(id: String, title: String) {
+        scope.launch {
+            when (val result = renameSession(chatStore.asSessionActionStore(), id, title)) {
+                is SessionActionResult.Renamed -> {
+                    _listState.update { state ->
+                        state.copy(
+                            sessions = state.sessions?.map { item ->
+                                if (item.id == id) item.copy(title = result.record.title) else item
+                            },
+                        )
+                    }
+                    updateChat(id) { it.copy(title = result.record.title) }
+                }
+                is SessionActionResult.Rejected ->
+                    _listState.update { it.copy(error = result.message) }
+                else -> Unit
+            }
+        }
+    }
+
+    /** Deletes a session, its in-memory state, and its list row. */
+    fun deleteSession(id: String) {
+        scope.launch {
+            when (val result = deleteSession(chatStore.asSessionActionStore(), id)) {
+                is SessionActionResult.Deleted -> {
+                    sessions.remove(id)
+                    chatStates.remove(id)
+                    if (_activeChatId.value == id) {
+                        _activeChatId.value = null
+                        _activeChat.value = ChatScreenState()
+                    }
+                    _listState.update { state ->
+                        state.copy(sessions = state.sessions?.filter { it.id != id })
+                    }
+                }
+                is SessionActionResult.Rejected ->
+                    _listState.update { it.copy(error = result.message) }
+                else -> Unit
+            }
+        }
+    }
+
+    /** Creates a titled session and sends its opening prompt when present. */
+    fun createChatWithOpening(title: String, kind: ChatKind, opening: String) {
+        scope.launch {
+            try {
+                val record = chatStore.createChat(title, kind)
+                val session = ChatSession(record, record.messages.toMutableList())
+                sessions[record.id] = session
+                renderSaved(record.id, session)
+                activate(record.id)
+                refreshList()
+                if (opening.isNotBlank()) send(opening)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _listState.update { it.copy(error = e.message ?: CREATE_FAILED_MESSAGE) }
+            }
+        }
+    }
+
     /** Makes [id] the open chat and loads it from the store when needed. */
     fun openChat(id: String) {
         activate(id)
