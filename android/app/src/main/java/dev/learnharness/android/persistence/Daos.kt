@@ -15,13 +15,17 @@ import androidx.room.Transaction
 
 // ─── ChatDao (ChatStore, src/core/ports.ts:62-111) ─────────────────────────
 
+/** Projection row for [ChatDao.messageCounts]: one chat and its message count. */
+data class ChatMessageCount(val chatId: String, val messageCount: Int)
+
 @Dao
 interface ChatDao {
 	// records
 	@Query("SELECT * FROM chat_records WHERE id = :id")
 	suspend fun record(id: String): ChatRecordEntity?
 
-	@Query("SELECT * FROM chat_records ORDER BY updated_at DESC")
+	/** Newest activity first; the id tiebreak keeps equal stamps stable. */
+	@Query("SELECT * FROM chat_records ORDER BY updated_at DESC, id DESC")
 	suspend fun recordsNewestFirst(): List<ChatRecordEntity>
 
 	@Insert(onConflict = OnConflictStrategy.ABORT)
@@ -58,6 +62,10 @@ interface ChatDao {
 
 	@Query("SELECT seq FROM chat_message_parts WHERE chat_id = :chatId GROUP BY seq ORDER BY seq")
 	suspend fun messageSeqs(chatId: String): List<Int>
+
+	/** One row per chat: a message spans parts, so count sequences, not rows. */
+	@Query("SELECT chat_id AS chatId, COUNT(DISTINCT seq) AS messageCount FROM chat_message_parts GROUP BY chat_id")
+	suspend fun messageCounts(): List<ChatMessageCount>
 
 	@Query("DELETE FROM chat_message_parts WHERE chat_id = :chatId")
 	suspend fun deleteMessageParts(chatId: String)

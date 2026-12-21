@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import learnharness.contracts.ChatKind
 import learnharness.contracts.ChatSettings
+import learnharness.contracts.ChatSummary
+import learnharness.contracts.Phase3
 import learnharness.contracts.ServerEvent
 import learnharness.contracts.ServerEventBus
 import kotlinx.serialization.json.Json
@@ -31,11 +33,12 @@ import java.util.UUID
  * Minimal `ChatStore` over Room (from the PR-3 sketch).
  *
  * Implemented: create, read, message replacement, image snapshots, plan tree,
- * chat settings, the two append-only usage logs, rename and delete. Deferred to
- * the PR that owns them: side threads and the Antigravity resume barrier
- * (`updateSideChats`, `saveSideAntigravityResume`, ...), and `listChats`, whose
- * summary needs the PR-5 transcript projections (`phaseAt3Lh`,
- * `danglingQuestionOf`, `activeProblemOf`).
+ * chat settings, the two append-only usage logs, rename, delete, and the
+ * session-list summary. Deferred to the PR that owns them: side threads and
+ * the Antigravity resume barrier (`updateSideChats`,
+ * `saveSideAntigravityResume`, ...), and the transcript-derived summary fields
+ * (`phase`, `pendingQuestion`, `pendingProblem`), which need the PR-5
+ * projections and read as their empty values here.
  *
  * Exactness rules kept from the design:
  *  - message/tree/usage JSON text is stored verbatim, never re-serialized;
@@ -105,6 +108,36 @@ class RoomChatStore(
 			settings = row.settingsJson?.let(::parseChatSettings),
 			version = row.version,
 		)
+	}
+
+	/**
+	 * All sessions, newest activity first (the sidebar's list view:
+	 * src/store/chats.ts:183-234).
+	 *
+	 * This is the storage half of the summary: identity, kind, message count,
+	 * settings and timestamps. The transcript-derived fields (`phase`,
+	 * `pendingQuestion`, `pendingProblem`) need the PR-5 projections and stay at
+	 * their empty values, so a row never claims a state it did not derive.
+	 * Records stamped newer than this build are skipped, exactly as in [getChat].
+	 */
+	suspend fun listChats(): List<ChatSummary> = withContext(Dispatchers.IO) {
+		val counts = dao.messageCounts().associate { it.chatId to it.messageCount }
+		dao.recordsNewestFirst()
+			.filter { it.version <= CURRENT_CHAT_VERSION }
+			.map { row ->
+				ChatSummary(
+					id = row.id,
+					title = row.title,
+					createdAt = row.createdAt,
+					updatedAt = row.updatedAt,
+					kind = ChatKind.fromWire(row.kind) ?: ChatKind.TEACH,
+					messageCount = counts[row.id] ?: 0,
+					phase = Phase3.PROBE,
+					pendingQuestion = false,
+					pendingProblem = false,
+					settings = row.settingsJson?.let(::parseChatSettings),
+				)
+			}
 	}
 
 	override suspend fun saveMessages(id: String, messages: List<RawJson>) = withContext(Dispatchers.IO) {
