@@ -1,8 +1,26 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.ksp)
 }
+
+// Release signing is operator-provided and untracked: android/keystore.properties
+// is never committed (android/.gitignore already covers the keystore itself).
+// Without it the release variant stays unsigned. See docs/android-release.md.
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+        val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+            .filter { getProperty(it).isNullOrBlank() }
+        check(missing.isEmpty()) { "android/keystore.properties is missing: $missing" }
+    }
+}
+// Only warn when a release task is actually requested, so debug builds stay quiet.
+val releaseBuildRequested =
+    gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
 
 android {
     namespace = "com.learnharness.android"
@@ -41,10 +59,45 @@ android {
         }
     }
 
+sourceSets {
+    getByName("main") {
+        assets.srcDir(layout.buildDirectory.dir("generated/assets"))
+    }
+}
+    signingConfigs {
+        if (keystorePropertiesFile.isFile) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Kept off deliberately: this is a native-heavy app (QuickJS JNI)
+            // with reflection from Room, Compose and kotlinx.serialization, and
+            // no maintained R8 rules yet, so obfuscation would risk runtime
+            // breakage for little size gain. isShrinkResources follows minify.
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isShrinkResources = false
+
+            if (keystorePropertiesFile.isFile) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (releaseBuildRequested) {
+                logger.warn(
+                    "Release build requested without android/keystore.properties: " +
+                        "the APK/AAB will be UNSIGNED. See docs/android-release.md.",
+                )
+            }
+
+            // Reference the project rules only while they exist in the tree.
+            val releaseProguardRules = file("proguard-rules.pro")
+            if (releaseProguardRules.isFile) {
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), releaseProguardRules)
+            }
         }
     }
 
@@ -114,11 +167,17 @@ val stageSessionNotesPlugin by tasks.registering(Copy::class) {
     val dist = rootProject.file("../plugins/session-notes/dist")
     if (dist.exists()) {
         from(dist)
-        into(file("src/main/assets/plugins/session-notes"))
+        into(layout.buildDirectory.dir("generated/assets/plugins/session-notes"))
     } else {
         doFirst { logger.warn("session-notes dist missing; plugin host will show diagnostics. Build it with npm run build in plugins/session-notes.") }
     }
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
     dependsOn(stageSessionNotesPlugin)
+}
+tasks.configureEach {
+    if (name.contains("lint", ignoreCase = true)) {
+        dependsOn(stageSessionNotesPlugin)
+        inputs.dir(layout.buildDirectory.dir("generated/assets"))
+    }
 }
