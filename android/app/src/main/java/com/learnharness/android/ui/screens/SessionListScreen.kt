@@ -24,13 +24,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
-import com.learnharness.android.ui.components.DumbbellGlyph
 import com.learnharness.android.ui.components.GearGlyph
 import com.learnharness.android.ui.components.LhIconButton
 import com.learnharness.android.ui.components.LhPressable
 import com.learnharness.android.ui.components.LhText
 import com.learnharness.android.ui.components.LhTopBar
-import com.learnharness.android.ui.components.PlusGlyph
 import com.learnharness.android.ui.components.SearchGlyph
 import com.learnharness.android.ui.components.SessionRow
 import com.learnharness.android.ui.design.LhDimens
@@ -149,73 +147,9 @@ fun SessionListScreen(
             }
         }
 
-        CreateDock(
-            onNewTeachingSession = onNewTeachingSession,
-            onNewPracticeSession = onNewPracticeSession,
-            modifier = Modifier.padding(horizontal = LhSpacing.x3, vertical = LhSpacing.x3),
-        )
-    }
-}
-
-/**
- * The primary actions live in the thumb zone. Teaching is the one hero
- * moment, filled with the foreground ink. Practice is the secondary pill.
- */
-@Composable
-private fun CreateDock(
-    onNewTeachingSession: () -> Unit,
-    onNewPracticeSession: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = lhPalette()
-    val pill = RoundedCornerShape(percent = 50)
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LhSpacing.x3),
-    ) {
-        LhPressable(
-            onClick = onNewTeachingSession,
-            modifier = Modifier.weight(1f).clip(pill),
-            shape = pill,
-            restColor = palette.foreground,
-            pressedColor = palette.foreground.copy(alpha = 0.85f),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                PlusGlyph(tint = palette.background)
-                Spacer(Modifier.padding(horizontal = LhSpacing.x1))
-                LhText(
-                    text = "Teaching",
-                    style = uiStyle(LhType.base, palette.background, letterSpacing = LhTracking.wider),
-                )
-            }
-        }
-        LhPressable(
-            onClick = onNewPracticeSession,
-            modifier = Modifier
-                .weight(1f)
-                .clip(pill)
-                .border(1.dp, palette.border, pill),
-            shape = pill,
-            restColor = palette.accent,
-            pressedColor = palette.card,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                DumbbellGlyph(tint = palette.foreground)
-                Spacer(Modifier.padding(horizontal = LhSpacing.x1))
-                LhText(
-                    text = "Practice",
-                    style = uiStyle(LhType.base, palette.foreground, letterSpacing = LhTracking.wider),
-                )
-            }
-        }
+        // Creation lives in the floating chrome's plus button now. This
+        // spacer keeps the last row clear of it.
+        Spacer(Modifier.height(92.dp))
     }
 }
 

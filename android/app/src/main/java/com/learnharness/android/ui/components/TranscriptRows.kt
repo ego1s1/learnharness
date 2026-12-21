@@ -41,6 +41,7 @@ import com.learnharness.android.ui.design.LhSpacing
 import com.learnharness.android.ui.design.LhTracking
 import com.learnharness.android.ui.design.LhType
 import com.learnharness.android.ui.design.lhPalette
+import com.learnharness.android.ui.design.monoStyle
 import com.learnharness.android.ui.design.uiStyle
 import com.learnharness.android.ui.model.AssistantBlock
 import com.learnharness.android.ui.model.MarkerPresentation
@@ -269,7 +270,7 @@ private fun ToolPayload(label: String, body: String, error: Boolean = false, max
         ) {
             LhText(
                 text = body,
-                style = uiStyle(LhType.xs, if (error) palette.error else palette.mutedForeground),
+                style = monoStyle(if (error) palette.error else palette.mutedForeground),
             )
         }
     }

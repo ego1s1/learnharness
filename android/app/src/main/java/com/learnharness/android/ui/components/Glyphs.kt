@@ -72,6 +72,18 @@ fun PlusGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 12.dp)
     }
 }
 
+/** House outline: the floating navbar's home destination. */
+@Composable
+fun HomeGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 20.dp) {
+    Glyph(tint, modifier.size(dimension), 1.5.dp) { stroke ->
+        drawLine(tint, point(0.15f, 0.45f), point(0.5f, 0.12f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.5f, 0.12f), point(0.85f, 0.45f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.24f, 0.38f), point(0.24f, 0.85f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.76f, 0.38f), point(0.76f, 0.85f), stroke.width, StrokeCap.Round)
+        drawLine(tint, point(0.24f, 0.85f), point(0.76f, 0.85f), stroke.width, StrokeCap.Round)
+    }
+}
+
 /** The magnifier: the sessions search field's leading glyph. */
 @Composable
 fun SearchGlyph(tint: Color, modifier: Modifier = Modifier, dimension: Dp = 12.dp) {

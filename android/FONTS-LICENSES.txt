@@ -1,0 +1,10 @@
+Bundled fonts in app/src/main/res/font are all under the SIL Open Font
+License 1.1 (see NEWSREADER-OFL.txt for the canonical text).
+
+Newsreader, Lora, Playfair Display, Source Serif 4, Roboto, Inter,
+Open Sans, Source Sans 3, JetBrains Mono, Roboto Mono, IBM Plex Mono:
+Google Fonts static instances, OFL.
+
+Iosevka SS01 Regular, Medium, Bold: subset to Latin from the official
+Iosevka 34.9.2 release (PkgTTC-IosevkaSS01), OFL. Full release at
+https://github.com/be5invis/Iosevka/releases
