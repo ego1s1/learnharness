@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws the UI; this theme only supplies the window chrome.
+         Colors mirror the desktop :root tokens in app/globals.css. -->
+    <style name="Theme.Learnharness" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#141414</item>
+        <item name="android:statusBarColor">#141414</item>
+        <item name="android:navigationBarColor">#141414</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

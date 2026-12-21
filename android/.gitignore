@@ -1,0 +1,18 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local machine configuration (Android SDK path, signing keys).
+local.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+captures/
+.kotlin/
+
+# macOS
+.DS_Store
