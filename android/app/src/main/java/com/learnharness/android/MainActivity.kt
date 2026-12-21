@@ -3,7 +3,12 @@ package com.learnharness.android
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.spring
@@ -16,17 +21,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.learnharness.android.ui.components.FloatingChrome
 import com.learnharness.android.ui.preview.sampleChatState
 import com.learnharness.android.ui.preview.sampleSessionListState
 import com.learnharness.android.ui.screens.ChatScreen
 import com.learnharness.android.ui.screens.SessionListScreen
 import com.learnharness.android.ui.screens.SettingsScreen
 import com.learnharness.android.ui.theme.ColorSchemePreference
-import com.learnharness.android.ui.theme.FontPreferenceStore
+import com.learnharness.android.ui.theme.FontChoices
+import com.learnharness.android.ui.theme.FontChoicesStore
 import com.learnharness.android.ui.theme.LearnharnessColors
 import com.learnharness.android.ui.theme.LearnharnessTheme
 import com.learnharness.android.ui.theme.LearnharnessTypography
 import com.learnharness.android.ui.theme.monetColors
+import com.learnharness.android.ui.theme.systemMonetColors
 import com.learnharness.android.ui.theme.wallpaperSeedColor
 
 private enum class Screen { LIST, CHAT, SETTINGS }
@@ -41,24 +49,29 @@ class MainActivity : ComponentActivity() {
             false
         }
         setContent {
-            var fontPreference by remember {
-                mutableStateOf(FontPreferenceStore.load(this@MainActivity))
+            var fontChoices by remember {
+                mutableStateOf(FontChoicesStore.load(this@MainActivity))
             }
             var colorPreference by remember {
-                mutableStateOf(FontPreferenceStore.loadColorScheme(this@MainActivity))
+                mutableStateOf(FontChoicesStore.loadColorScheme(this@MainActivity))
             }
             val seed = remember { wallpaperSeedColor(this@MainActivity) }
             val colors = when (colorPreference) {
-                ColorSchemePreference.MONET -> seed?.let { monetColors(it) } ?: LearnharnessColors()
+                ColorSchemePreference.MONET ->
+                    systemMonetColors(this@MainActivity)
+                        ?: seed?.let { monetColors(it) }
+                        ?: LearnharnessColors()
                 ColorSchemePreference.DESKTOP -> LearnharnessColors()
             }
             LearnharnessTheme(
                 colors = colors,
-                typography = LearnharnessTypography(fontPreference = fontPreference),
+                typography = LearnharnessTypography(fonts = fontChoices),
             ) {
                 var screen by remember { mutableStateOf(Screen.LIST) }
                 var sessionList by remember { mutableStateOf(sampleSessionListState()) }
                 var chat by remember { mutableStateOf(sampleChatState()) }
+                BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
+                Box(Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = screen,
                     transitionSpec = {
@@ -78,15 +91,15 @@ class MainActivity : ComponentActivity() {
                 ) { current ->
                     when (current) {
                         Screen.SETTINGS -> SettingsScreen(
-                            fontPreference = fontPreference,
-                            onFontPreferenceChange = {
-                                fontPreference = it
-                                FontPreferenceStore.save(this@MainActivity, it)
+                            fonts = fontChoices,
+                            onFontsChange = {
+                                fontChoices = it
+                                FontChoicesStore.save(this@MainActivity, it)
                             },
                             colorPreference = colorPreference,
                             onColorPreferenceChange = {
                                 colorPreference = it
-                                FontPreferenceStore.saveColorScheme(this@MainActivity, it)
+                                FontChoicesStore.saveColorScheme(this@MainActivity, it)
                             },
                             monetAvailable = seed != null,
                             onBack = { screen = Screen.LIST },
@@ -113,6 +126,17 @@ class MainActivity : ComponentActivity() {
                             onRemoveAttachment = {},
                         )
                     }
+                }
+                if (screen != Screen.CHAT) {
+                    FloatingChrome(
+                        settingsSelected = screen == Screen.SETTINGS,
+                        onHome = { screen = Screen.LIST },
+                        onSettings = { screen = Screen.SETTINGS },
+                        onNewTeaching = { screen = Screen.CHAT },
+                        onNewPractice = { screen = Screen.CHAT },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
                 }
             }
         }

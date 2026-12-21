@@ -178,7 +178,19 @@ fun headingStyle(size: TextUnit, color: Color): TextStyle {
     )
 }
 
-/** UI chrome (labels, meta, titles): system sans at [size] by default. */
+/** Code payloads: the mono pick at [size] with the prose leading. */
+@Composable
+fun monoStyle(color: Color, size: TextUnit = LhType.sm): TextStyle {
+    val typography = LearnharnessTheme.typography
+    return TextStyle(
+        fontFamily = typography.monoFontFamily,
+        fontSize = size,
+        lineHeight = LhType.lgLine,
+        color = color,
+    )
+}
+
+/** UI chrome (labels, meta, titles): the body pick at [size] by default. */
 @Composable
 fun uiStyle(
     size: TextUnit,
