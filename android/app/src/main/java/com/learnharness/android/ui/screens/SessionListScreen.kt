@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -40,6 +41,7 @@ import com.learnharness.android.ui.components.LhText
 import com.learnharness.android.ui.components.LhTopBar
 import com.learnharness.android.ui.components.PlusGlyph
 import com.learnharness.android.ui.components.SearchGlyph
+import com.learnharness.android.ui.components.SessionActionMenu
 import com.learnharness.android.ui.components.SessionRow
 import com.learnharness.android.ui.design.LhRadius
 import com.learnharness.android.ui.design.LhSpacing
@@ -89,10 +91,13 @@ fun SessionListScreen(
     /** A folder header was tapped: collapse or expand it. */
     onToggleFolder: (String) -> Unit = {},
     onCreateFolder: (String) -> Boolean = { false },
+    onRenameSession: (String, String) -> Unit = { _, _ -> },
+    onDeleteSession: (String) -> Unit = {},
 ) {
     val palette = lhPalette()
     val focusManager = LocalFocusManager.current
     var showCreateFolder by remember { mutableStateOf(false) }
+    var actionSession by remember { mutableStateOf<SessionListItem?>(null) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -183,6 +188,7 @@ fun SessionListScreen(
                     nowMillis = nowMillis,
                     onOpenSession = { id -> focusManager.clearFocus(); onOpenSession(id) },
                     onToggleFolder = onToggleFolder,
+                    onMenuSession = { actionSession = it },
                 )
                 else -> {
                     val zone = java.time.ZoneId.systemDefault()
@@ -196,11 +202,12 @@ fun SessionListScreen(
                     if (todayRows.isNotEmpty()) {
                         item("group-today") { GroupHeader("Today") }
                         items(todayRows, key = { it.id }) { item ->
-                            SessionRow(
+                            SessionRowWithMenu(
                                 item = item,
                                 active = item.id == state.activeSessionId,
                                 nowMillis = nowMillis,
                                 onClick = { focusManager.clearFocus(); onOpenSession(item.id) },
+                                onMenu = { actionSession = item },
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -208,11 +215,12 @@ fun SessionListScreen(
                     if (earlierRows.isNotEmpty()) {
                         item("group-earlier") { GroupHeader("Earlier") }
                         items(earlierRows, key = { it.id }) { item ->
-                            SessionRow(
+                            SessionRowWithMenu(
                                 item = item,
                                 active = item.id == state.activeSessionId,
                                 nowMillis = nowMillis,
                                 onClick = { focusManager.clearFocus(); onOpenSession(item.id) },
+                                onMenu = { actionSession = item },
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -224,6 +232,20 @@ fun SessionListScreen(
         // Creation lives in the floating chrome's plus button now. This
         // spacer keeps the last row clear of it.
         Spacer(Modifier.height(92.dp))
+        actionSession?.let { session ->
+            SessionActionMenu(
+                session = session,
+                onDismiss = { actionSession = null },
+                onRename = { title ->
+                    onRenameSession(session.id, title)
+                    actionSession = null
+                },
+                onDelete = {
+                    onDeleteSession(session.id)
+                    actionSession = null
+                },
+            )
+        }
         if (showCreateFolder) {
             FolderCreateDialog(
                 onCreate = onCreateFolder,
@@ -246,6 +268,7 @@ private fun LazyListScope.folderSections(
     nowMillis: Long,
     onOpenSession: (String) -> Unit,
     onToggleFolder: (String) -> Unit,
+    onMenuSession: (SessionListItem) -> Unit,
 ) {
     for (section in groupSessionsByFolder(rows, folderState)) {
         when (section) {
@@ -262,11 +285,12 @@ private fun LazyListScope.folderSections(
                     )
                 }
                 items(section.sessions, key = { it.id }) { item ->
-                    SessionRow(
+                    SessionRowWithMenu(
                         item = item,
                         active = item.id == activeSessionId,
                         nowMillis = nowMillis,
                         onClick = { onOpenSession(item.id) },
+                        onMenu = { onMenuSession(item) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -274,11 +298,12 @@ private fun LazyListScope.folderSections(
             is SessionSection.Unfiled -> {
                 item("group-unfiled") { GroupHeader("Sessions") }
                 items(section.sessions, key = { it.id }) { item ->
-                    SessionRow(
+                    SessionRowWithMenu(
                         item = item,
                         active = item.id == activeSessionId,
                         nowMillis = nowMillis,
                         onClick = { onOpenSession(item.id) },
+                        onMenu = { onMenuSession(item) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -477,6 +502,44 @@ private fun KindFilter(
                         maxLines = 1,
                     )
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SessionRowWithMenu(
+    item: SessionListItem,
+    active: Boolean,
+    nowMillis: Long,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = lhPalette()
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SessionRow(
+            item = item,
+            active = active,
+            nowMillis = nowMillis,
+            onClick = onClick,
+            modifier = Modifier.weight(1f),
+        )
+        LhPressable(
+            onClick = onMenu,
+            modifier = Modifier.clip(RoundedCornerShape(percent = 50)),
+            shape = RoundedCornerShape(percent = 50),
+            pressedColor = palette.accent,
+        ) {
+            Box(
+                Modifier.size(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                LhText(
+                    text = "\u2022\u2022\u2022",
+                    style = uiStyle(LhType.sm, palette.mutedForeground),
+                )
             }
         }
     }

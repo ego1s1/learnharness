@@ -318,6 +318,10 @@ class MainActivity : ComponentActivity() {
                             onQueryChange = { graphHolder.setQuery(it) },
                             onOpenChain = { graphHolder.selectChain(it.id) },
                             onRetry = { graphHolder.load() },
+                            onSubmitDraft = { submission ->
+                                controller.createChatWithOpening(submission.title, submission.kind, submission.openingText)
+                                screen = Screen.CHAT
+                            },
                         )
                         Screen.SETTINGS -> SettingsScreen(
                             fonts = fontChoices,
@@ -367,6 +371,8 @@ class MainActivity : ComponentActivity() {
                             searchFocusSignal = searchSignal,
                             folderState = folderState,
                             onToggleFolder = { folderHolder.toggleCollapsed(it) },
+                            onRenameSession = { id, title -> controller.renameSession(id, title) },
+                            onDeleteSession = { controller.deleteSession(it) },
                             onCreateFolder = { folderHolder.createFolder(it) },
                         )
                         Screen.CHAT -> ChatScreen(

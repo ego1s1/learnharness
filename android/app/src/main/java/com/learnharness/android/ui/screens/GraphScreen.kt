@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.components.GraphCanvas
+import com.learnharness.android.ui.components.HomeDraftComposer
 import com.learnharness.android.ui.components.GraphNodeDetail
 import com.learnharness.android.ui.components.ChevronGlyph
 import com.learnharness.android.ui.components.CloseGlyph
@@ -88,6 +89,7 @@ fun GraphScreen(
     onQueryChange: (String) -> Unit,
     onOpenChain: (GraphChainSummary) -> Unit,
     onRetry: () -> Unit,
+    onSubmitDraft: (dev.learnharness.android.session.HomeDraftSubmission) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
@@ -111,6 +113,7 @@ fun GraphScreen(
         )
         Spacer(Modifier.height(LhSpacing.x2))
 
+        var draft by remember { mutableStateOf(dev.learnharness.android.session.HomeDraftState()) }
         when (val status = state.status) {
             is GraphListStatus.Loading -> GraphNotice(
                 text = "Loading graph…",
@@ -155,6 +158,14 @@ fun GraphScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                HomeDraftComposer(
+                    state = draft,
+                    onTopicChange = { draft = draft.copy(topic = it) },
+                    onKindChange = { draft = draft.copy(kind = it) },
+                    onSubmit = { draft.submission()?.let(onSubmitDraft) },
+                    modifier = Modifier.padding(horizontal = LhSpacing.x4, vertical = LhSpacing.x2),
+                )
+                Spacer(Modifier.height(92.dp))
             }
         }
     }
