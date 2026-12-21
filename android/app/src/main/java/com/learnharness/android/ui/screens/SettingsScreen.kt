@@ -30,6 +30,7 @@ import com.learnharness.android.ui.design.LhType
 import com.learnharness.android.ui.design.lhPalette
 import com.learnharness.android.ui.design.proseStyle
 import com.learnharness.android.ui.design.uiStyle
+import com.learnharness.android.ui.theme.ColorSchemePreference
 import com.learnharness.android.ui.theme.FontPreference
 import com.learnharness.android.ui.theme.NewsreaderFontFamily
 
@@ -40,6 +41,9 @@ private val SampleSentence = "An open cover is a family of open sets."
 fun SettingsScreen(
     fontPreference: FontPreference,
     onFontPreferenceChange: (FontPreference) -> Unit,
+    colorPreference: ColorSchemePreference,
+    onColorPreferenceChange: (ColorSchemePreference) -> Unit,
+    monetAvailable: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +77,32 @@ fun SettingsScreen(
                 text = "Tutor text previews in each font above. The interface stays sans unless you pick Serif everywhere.",
                 style = uiStyle(LhType.sm, palette.mutedForeground),
             )
+            Spacer(Modifier.height(LhSpacing.x6))
+            LhText(
+                text = "COLOUR",
+                style = uiStyle(
+                    LhType.xs,
+                    palette.mutedForeground,
+                    FontWeight.Medium,
+                    letterSpacing = com.learnharness.android.ui.design.LhTracking.wider,
+                ),
+            )
+            Spacer(Modifier.height(LhSpacing.x2))
+            ColorSchemePreference.entries.forEach { option ->
+                ColorRow(
+                    option = option,
+                    selected = option == colorPreference,
+                    enabled = option != ColorSchemePreference.MONET || monetAvailable,
+                    onClick = { onColorPreferenceChange(option) },
+                )
+            }
+            if (!monetAvailable) {
+                Spacer(Modifier.height(LhSpacing.x2))
+                LhText(
+                    text = "Monet needs Android 12 or newer with a live wallpaper colour. This device did not provide one, so Desktop applies.",
+                    style = uiStyle(LhType.sm, palette.mutedForeground),
+                )
+            }
         }
     }
 }
@@ -104,7 +134,8 @@ private fun FontRow(
             Column(Modifier.weight(1f)) {
                 LhText(
                     text = option.label,
-                    style = uiStyle(LhType.lg, palette.foreground, FontWeight.SemiBold),
+                    style = uiStyle(LhType.lg, palette.foreground, FontWeight.SemiBold)
+                        .copy(fontFamily = titleFamilyFor(option)),
                 )
                 Spacer(Modifier.height(LhSpacing.x1))
                 LhText(
@@ -130,14 +161,64 @@ private fun FontRow(
 @Composable
 private fun previewStyleFor(option: FontPreference): TextStyle {
     val palette = lhPalette()
-    val family = when (option) {
-        FontPreference.SANS -> FontFamily.SansSerif
-        FontPreference.SYSTEM_SERIF -> FontFamily.Serif
-        FontPreference.NEWSREADER, FontPreference.SERIF_EVERYWHERE -> NewsreaderFontFamily
-    }
-    return if (option == FontPreference.SANS) {
-        uiStyle(LhType.base, palette.foreground)
+    // The sentence is body text, so it previews the body font for each option.
+    // Serif appears in a preview only for Serif everywhere.
+    return if (option == FontPreference.SERIF_EVERYWHERE) {
+        proseStyle(palette.foreground).copy(fontFamily = NewsreaderFontFamily)
     } else {
-        proseStyle(palette.foreground).copy(fontFamily = family)
+        uiStyle(LhType.base, palette.foreground)
+    }
+}
+
+private fun titleFamilyFor(option: FontPreference): FontFamily = when (option) {
+    FontPreference.SANS -> FontFamily.SansSerif
+    FontPreference.SYSTEM_SERIF -> FontFamily.Serif
+    FontPreference.NEWSREADER, FontPreference.SERIF_EVERYWHERE -> NewsreaderFontFamily
+}
+
+@Composable
+private fun ColorRow(
+    option: ColorSchemePreference,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = lhPalette()
+    val shape = RoundedCornerShape(LhRadius.md)
+    LhPressable(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = LhSpacing.x1)
+            .clip(shape)
+            .background(if (selected) palette.accent else palette.background)
+            .border(1.dp, if (selected) palette.border else palette.border.copy(alpha = 0.5f), shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(LhDimens.sessionRowMin)
+                .padding(horizontal = LhSpacing.x4),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                LhText(
+                    text = option.label,
+                    style = uiStyle(LhType.lg, palette.foreground, FontWeight.SemiBold),
+                )
+                Spacer(Modifier.height(LhSpacing.x1))
+                LhText(
+                    text = option.detail,
+                    style = uiStyle(LhType.sm, palette.mutedForeground),
+                )
+            }
+            if (selected) {
+                LhText(
+                    text = "✓",
+                    style = uiStyle(LhType.lg, palette.foreground, FontWeight.Bold),
+                )
+            }
+        }
     }
 }

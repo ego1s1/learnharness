@@ -36,17 +36,15 @@ data class LearnharnessColors(
 )
 
 /**
- * Which family carries tutor prose, and whether chrome follows it.
- *
- * NEWSREADER is the default. UI chrome uses the system sans and only tutor
- * prose uses Newsreader. SANS drops the serif everywhere. SYSTEM_SERIF uses
- * the platform serif for prose. SERIF_EVERYWHERE is the old desktop look for
- * anyone who wants it back.
+ * Serif is for titles only. NEWSREADER is the default: Newsreader headings
+ * and session titles, sans body everywhere else. SANS drops the serif
+ * entirely. SYSTEM_SERIF uses the platform serif for titles. SERIF_EVERYWHERE
+ * is the old desktop look, serif titles and body alike.
  */
 enum class FontPreference(val label: String, val detail: String) {
-    NEWSREADER("Newsreader prose", "Sans interface, serif tutor text"),
+    NEWSREADER("Serif titles", "Newsreader headings, sans body"),
     SANS("Sans everywhere", "No serif anywhere"),
-    SYSTEM_SERIF("System serif prose", "Platform serif for tutor text"),
+    SYSTEM_SERIF("System serif titles", "Platform serif headings, sans body"),
     SERIF_EVERYWHERE("Serif everywhere", "The old desktop look"),
 }
 
@@ -76,7 +74,16 @@ data class LearnharnessTypography(
             FontFamily.SansSerif
         }
 
+    /** Body text. Sans unless the user explicitly picks serif everywhere. */
     val proseFontFamily: FontFamily
+        get() = if (fontPreference == FontPreference.SERIF_EVERYWHERE) {
+            NewsreaderFontFamily
+        } else {
+            FontFamily.SansSerif
+        }
+
+    /** Titles and headings. Serif by default, sans only on request. */
+    val titleFontFamily: FontFamily
         get() = when (fontPreference) {
             FontPreference.SANS -> FontFamily.SansSerif
             FontPreference.SYSTEM_SERIF -> FontFamily.Serif

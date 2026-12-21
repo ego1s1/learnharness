@@ -26,13 +26,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import com.learnharness.android.ui.components.DumbbellGlyph
 import com.learnharness.android.ui.components.GearGlyph
+import com.learnharness.android.ui.components.LhIconButton
 import com.learnharness.android.ui.components.LhPressable
 import com.learnharness.android.ui.components.LhText
 import com.learnharness.android.ui.components.LhTopBar
 import com.learnharness.android.ui.components.PlusGlyph
 import com.learnharness.android.ui.components.SearchGlyph
-import com.learnharness.android.ui.components.SessionQuietRow
 import com.learnharness.android.ui.components.SessionRow
+import com.learnharness.android.ui.design.LhDimens
 import com.learnharness.android.ui.design.LhRadius
 import com.learnharness.android.ui.design.LhSpacing
 import com.learnharness.android.ui.design.LhTracking
@@ -77,37 +78,26 @@ fun SessionListScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        LhTopBar(title = "Learnharness")
-
-        SessionQuietRow(label = "Teaching", onClick = onNewTeachingSession) {
-            PlusGlyph(tint = palette.mutedForeground)
+        LhTopBar(title = "Learnharness") {
+            LhIconButton(
+                description = "Settings",
+                onClick = onOpenSettings,
+                size = LhDimens.chromeButton,
+                shape = RoundedCornerShape(percent = 50),
+                pressedBackground = palette.accent,
+            ) {
+                GearGlyph(tint = palette.foreground)
+            }
         }
-        SessionQuietRow(label = "Practice", onClick = onNewPracticeSession) {
-            DumbbellGlyph(tint = palette.mutedForeground)
-        }
 
-        Spacer(Modifier.height(LhSpacing.x2))
-        Row(
+        Spacer(Modifier.height(LhSpacing.x3))
+        SearchField(
+            value = state.query,
+            onValueChange = onQueryChange,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LhSpacing.x3),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LhSpacing.x2),
-        ) {
-            LhText(
-                text = "Sessions",
-                style = uiStyle(
-                    LhType.xs,
-                    palette.mutedForeground.copy(alpha = 0.7f),
-                    letterSpacing = LhTracking.widest,
-                ),
-            )
-            SearchField(
-                value = state.query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        )
 
         Spacer(Modifier.height(LhSpacing.x2))
         KindFilter(
@@ -129,7 +119,10 @@ fun SessionListScreen(
 
         Spacer(Modifier.height(LhSpacing.x1))
         val rows = state.visibleSessions()
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LhSpacing.x4),
+        ) {
             when {
                 state.sessions == null -> item("loading") {
                     LhText(
@@ -156,9 +149,71 @@ fun SessionListScreen(
             }
         }
 
-        Box(Modifier.padding(horizontal = LhSpacing.x3, vertical = LhSpacing.x1)) {
-            SessionQuietRow(label = "Settings", onClick = onOpenSettings) {
-                GearGlyph(tint = palette.mutedForeground)
+        CreateDock(
+            onNewTeachingSession = onNewTeachingSession,
+            onNewPracticeSession = onNewPracticeSession,
+            modifier = Modifier.padding(horizontal = LhSpacing.x3, vertical = LhSpacing.x3),
+        )
+    }
+}
+
+/**
+ * The primary actions live in the thumb zone. Teaching is the one hero
+ * moment, filled with the foreground ink. Practice is the secondary pill.
+ */
+@Composable
+private fun CreateDock(
+    onNewTeachingSession: () -> Unit,
+    onNewPracticeSession: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = lhPalette()
+    val pill = RoundedCornerShape(percent = 50)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(LhSpacing.x3),
+    ) {
+        LhPressable(
+            onClick = onNewTeachingSession,
+            modifier = Modifier.weight(1f).clip(pill),
+            shape = pill,
+            restColor = palette.foreground,
+            pressedColor = palette.foreground.copy(alpha = 0.85f),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                PlusGlyph(tint = palette.background)
+                Spacer(Modifier.padding(horizontal = LhSpacing.x1))
+                LhText(
+                    text = "Teaching",
+                    style = uiStyle(LhType.base, palette.background, letterSpacing = LhTracking.wider),
+                )
+            }
+        }
+        LhPressable(
+            onClick = onNewPracticeSession,
+            modifier = Modifier
+                .weight(1f)
+                .clip(pill)
+                .border(1.dp, palette.border, pill),
+            shape = pill,
+            restColor = palette.accent,
+            pressedColor = palette.card,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                DumbbellGlyph(tint = palette.foreground)
+                Spacer(Modifier.padding(horizontal = LhSpacing.x1))
+                LhText(
+                    text = "Practice",
+                    style = uiStyle(LhType.base, palette.foreground, letterSpacing = LhTracking.wider),
+                )
             }
         }
     }
@@ -175,10 +230,10 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
-    val shape = RoundedCornerShape(LhRadius.sm)
+    val shape = RoundedCornerShape(percent = 50)
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(56.dp)
             .clip(shape)
             .background(palette.background)
             .border(1.dp, palette.border, shape),
@@ -218,8 +273,8 @@ private fun KindFilter(
     modifier: Modifier = Modifier,
 ) {
     val palette = lhPalette()
-    val bandShape = RoundedCornerShape(LhRadius.md)
-    val segmentShape = RoundedCornerShape(6.dp)
+    val bandShape = RoundedCornerShape(percent = 50)
+    val segmentShape = RoundedCornerShape(percent = 50)
     Row(
         modifier = modifier
             .clip(bandShape)
@@ -238,7 +293,7 @@ private fun KindFilter(
                 pressedColor = palette.accent,
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     LhText(

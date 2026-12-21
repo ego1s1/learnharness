@@ -20,4 +20,20 @@ object FontPreferenceStore {
             .putString(KEY, preference.name)
             .apply()
     }
+
+    private const val COLOR_KEY = "color_scheme_preference"
+
+    fun loadColorScheme(context: Context): ColorSchemePreference {
+        val name = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(COLOR_KEY, null)
+        return ColorSchemePreference.entries.firstOrNull { it.name == name }
+            ?: ColorSchemePreference.MONET
+    }
+
+    fun saveColorScheme(context: Context, preference: ColorSchemePreference) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(COLOR_KEY, preference.name)
+            .apply()
+    }
 }
